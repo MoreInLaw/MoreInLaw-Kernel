@@ -7,7 +7,7 @@ Used by MoreInLaw (the Tauri app) to decide when to translate a request before t
 ## Install
 
 ```toml
-moreinlaw-offline-languages = { git = "https://relay.ngit.dev/npub10s66qv7qjlrvpscqt87nguln2ug69d39j2qnk74agkgz07dswhvs0hw08v/MoreInLaw-Kernel.git", tag = "moreinlaw-offline-v0.1.0" }
+moreinlaw-offline-languages = { git = "https://relay.ngit.dev/npub10s66qv7qjlrvpscqt87nguln2ug69d39j2qnk74agkgz07dswhvs0hw08v/MoreInLaw-Kernel.git", tag = "moreinlaw-offline-v0.1.1" }
 ```
 
 ## Usage
