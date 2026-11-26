@@ -1,0 +1,4 @@
+[workspace]
+# One line per category. A "*/*" glob would also match .git and target.
+members = ["MoreInLaw-Offline/*", "MoreInLaw-Online/*", "MoreInLaw-Shared/*"]
+resolver = "2"
