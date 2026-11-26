@@ -1,0 +1,16 @@
+[package]
+name = "moreinlaw-kernel"
+version = "0.1.0"
+edition = "2021"
+publish = false
+description = "The MoreInLaw federation protocol: what every instance must agree on to stay on the network."
+
+# No tokio, sqlx, actix, reqwest or env access may be added here. A fork keeps its place on the
+# network by depending on this crate unchanged, so it has to build wherever a fork runs
+# (server, phone, wasm32) and must not carry any one deployment's I/O choices.
+
+[dependencies]
+# Same version as the backend, so an `Event` crosses the boundary without conversion.
+nostr = { version = "0.33.0", default-features = false, features = ["std"] }
+url = "2.5"
+base64 = "0.21"
