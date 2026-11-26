@@ -1,0 +1,36 @@
+# Filipino word => the English a programmer would search for.
+#
+# Only words with no English root; anything under a Filipino affix is already
+# handled by tagalog::roots, and listing it here would spend prompt budget
+# twice. .txt for the same build.rs reason as the other tables here.
+
+sulat => letter draft
+litrato => photo image
+larawan => photo image
+dokumento => document
+mensahe => message
+abogado => lawyer
+pindot => tap press button
+bumagsak => crash
+nawawala => missing
+nawala => missing
+mabagal => slow
+buksan => open
+isara => close
+padala => send
+kuha => capture
+basahin => read
+lagda => signature
+hindi gumagana => not working broken
+umaabot => reach arrive
+naabot => reach arrive
+tumutunog => ring sound
+lumalabas => appear show
+lumabas => appear show
+dumarating => arrive
+dumating => arrive
+natatanggap => receive
+tumitigil => stop stuck
+huminto => stop stuck
+bumabagal => slow
+nagloloko => glitch broken

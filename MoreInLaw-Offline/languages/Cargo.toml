@@ -1,0 +1,9 @@
+[package]
+name = "moreinlaw-offline-languages"
+version = "0.1.0"
+edition = "2021"
+description = "Reads Tagalog, Taglish and jejemon in user requests and gives the model the hints, word lists and re-readings to understand them."
+readme = "README.md"
+
+[dependencies]
+unicode-normalization = "0.1"
