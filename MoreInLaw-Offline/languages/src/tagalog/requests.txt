@@ -1,0 +1,6 @@
+# Requests for a change, in Tagalog => English search terms. See ../requests.txt.
+
+pwede po bang ipakita kung ilan pa ang hindi nababasang message => unread message count show
+sana po matandaan ng editor kung saan ako huminto sa pagbasa => editor scroll position remember restore
+gusto ko pong ma-export lahat ng dokumento nang sabay-sabay => export documents all batch
+pahabain po sana yung oras bago ako i-sign out ng app => session sign out timeout longer

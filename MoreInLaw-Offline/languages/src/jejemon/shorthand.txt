@@ -1,0 +1,54 @@
+# Jejemon shorthand => the plain word underneath.
+#
+# A lookup, not a rule: vowels are dropped rather than substituted, and nothing
+# in `wla` says whether it was `wala`, `wila` or `wula`. Only Tagalog picks.
+#
+# .txt because build.rs indexes every .rs under src/ into the retrieval chunks.
+#
+# Phrases match before single words, longest first. The expansion reaches the
+# model alongside the original, never instead of it, so a wrong hit is a noisy
+# line rather than a lost search term.
+
+edi wow => (sarcasm, meaning the opposite)
+la ka => wala ka
+grabe c u => grabe ka
+antok n me => inaantok ako
+kmusta n => kumusta na
+
+aq => ako
+ikw => ikaw
+u => you
+d2 => dito
+wla => wala
+h'nd => hindi
+hnd => hindi
+lng => lang
+nmn => naman
+pro => pero
+ksi => kasi
+cno => sino
+tka => teka
+sbi => sabi
+mern => meron
+ganto => ganito
+cguro => siguro
+tlga => talaga
+knina => kanina
+ngaun => ngayon
+bgo => bago
+4 => for
+
+pwde => pwede
+klangan => kailangan
+gsto => gusto
+alm => alam
+bhay => buhay
+mhal => mahal
+msya => masaya
+slmt => salamat
+kmusta => kumusta
+
+jejeje => (laughing)
+lolz => (laughing)
+werpa => power
+solb => solved

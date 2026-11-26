@@ -1,0 +1,9 @@
+# Requests for a change, in English => the English terms a programmer would
+# search this codebase with. Shown to every suggestion: a request has no
+# failure to name, so these keep the change asked for and the word that says
+# which way. None is a test case. Data, not Rust: build.rs skips this directory.
+
+show how many messages are still unread on the chat tab => unread message count badge chat tab
+please let the editor remember where I stopped reading => editor scroll position remember restore
+let me export all my documents at once => export documents all batch
+give me more time before the app signs me out => session sign out timeout longer

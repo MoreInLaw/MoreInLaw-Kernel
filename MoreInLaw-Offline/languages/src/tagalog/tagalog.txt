@@ -1,0 +1,38 @@
+# Tagalog report => the English terms a programmer would search this codebase with.
+#
+# .txt because build.rs indexes every .rs under src/ into the retrieval chunks,
+# and these sentences are what the queries look like.
+#
+# Affixed loanwords and pure Tagalog are both here: tagalog::roots handles the
+# first mechanically, the model has to do the second.
+
+nawawala ang sulat pagkatapos kong isave => letter draft save missing
+bumagsak ang app nung pinindot ko ang generate => crash panic button tap generate
+mabagal buksan ang litrato => image photo open slow performance
+hindi gumagana ang pag-export ng dokumento => export document docx write fail
+hindi ako makapag-login gamit ang npub ko => login account key npub authenticate fail
+nag-crash ang app habang kumukuha ng litrato => crash camera photo capture image
+ayaw mag-send ng mensahe sa abogado => message send chat lawyer deliver fail
+nawala ang mga dokumento ko pagkatapos mag-update => document list missing storage
+ang bagal mag-generate ng demand letter => generate draft letter slow inference
+hindi ma-download ang AI model => model download progress network fail
+nag-hang ang app habang nag-e-export ng pdf => export pdf hang freeze document
+hindi lumalabas ang certificate of indigency => indigency certificate screening image
+walang laman ang draft na lumabas => draft empty output generate response
+hindi mabasa ang picture ng dokumento => ocr image read document text extract
+
+
+ayaw gumana => not working broken fail error
+may error => error failure exception
+ayaw mag-open => open load fail
+
+yung button sa baba ayaw pindutin => button tap press disabled control
+blangko ang screen pagkatapos => screen blank empty render view
+paikot-ikot lang ang loading => loading spinner hang progress stuck
+
+hindi ma-save yung affidavit after ko i-edit => save affidavit edit write fail
+nag-crash may NullPointerException => crash exception null pointer
+ang bagal, 5 minutes bago lumabas ang draft => slow performance timeout draft generate
+
+ang bagal naman nito grabe => slow performance
+puro error, ayaw talaga mag-send => send deliver error fail message

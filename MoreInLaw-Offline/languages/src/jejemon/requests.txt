@@ -1,0 +1,4 @@
+# Requests for a change, in jejemon => English search terms. See ../requests.txt.
+
+pw3d3 b4ng 1p4k1t4 kung 1l4n p4 4ng d3 n4b4b4s4ng m3ss4g3 => unread message count show
+p4h4b41n s4n4 ung 0r4s b4g0 4q0 1 s1gn 0ut ng 4pp => session sign out timeout longer
