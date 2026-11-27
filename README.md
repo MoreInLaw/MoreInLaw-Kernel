@@ -36,15 +36,14 @@ trust each other. Anything one instance could change without another noticing st
 | `registration` | The kind-30779 registration: `validate_input`, `build_registration_event`, `parse_registration`, URL and slug rules |
 | `lists` | `30779:<hex>:<slug>` coordinates, the public organization set, the private verified list |
 | `nip98` | Peer-to-peer request auth: `nip98_header`, `verify_nip98` |
+| `proof` | The address proof: `HostIdentityResponse`, `check_identity`, `api_on_own_site`, `accept_registration`, `is_public_ip` |
 
 Still in the backend, to move next (in this order):
 
-1. `proof`: `HostIdentityResponse`, `check_identity`, `api_on_own_site`, `accept_registration`,
-   `is_public_ip`, `decide`.
-2. `count`: `verified_by_count`, once `PeerListRow` no longer derives `sqlx::FromRow`.
-3. `badge`: the kind-30777 builder, split out of `try_publish_badge`, plus a `parse_badge`
+1. `count`: `verified_by_count`, once `PeerListRow` no longer derives `sqlx::FromRow`.
+2. `badge`: the kind-30777 builder, split out of `try_publish_badge`, plus a `parse_badge`
    verifier, which does not exist anywhere yet.
-4. `directory` (kind 30778, behind a feature) and `manifest` (kind 4777).
+3. `directory` (kind 30778, behind a feature) and `manifest` (kind 4777).
 
 ## Tests
 
