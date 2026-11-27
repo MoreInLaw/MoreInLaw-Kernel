@@ -8,6 +8,7 @@
 pub mod lists;
 pub mod nip98;
 pub mod params;
+pub mod proof;
 pub mod registration;
 
 /// Re-exported so a caller signs and parses with the exact `nostr` version the rules were
