@@ -40,7 +40,7 @@ trust each other. Anything one instance could change without another noticing st
 | `proof` | The address proof: `HostIdentityResponse`, `check_identity`, `api_on_own_site`, `registration_for`, `accept_registration`, `is_public_ip`, `NO_REGISTRATION_ERROR` |
 | `count` | How many organizations vouch for another: `PeerList`, `verified_by_count` |
 | `badge` | The kind-30777 lawyer badge: `Badge`, `build_badge`, `build_badge_at`, `parse_badge`, `STATUS_ACTIVE`, `STATUS_REVOKED` |
-| `directory` | The maintainer-signed kind-30778 entry, behind the `directory` feature: `EntryStatus`, `DirectoryOrg`, `build_directory_event`, `build_directory_event_at`, `build_withdrawal` |
+| `directory` | The maintainer-signed kind-30778 entry: `EntryStatus`, `DirectoryOrg`, `build_directory_event`, `build_directory_event_at`, `build_withdrawal` |
 | `manifest` | The kind-4777 verification manifest: `verify_manifest`, `reviewed_hash`, `sha256_hex`, `ManifestObject`, `VerifiedManifest`, `ManifestRejection`, `KINDS`, `CIPHER`, `SCREENING_LABELS` and limits (`FUTURE_SKEW_SECS`, `MAX_NAME_LEN`, `MAX_COUNTRY_LEN`, `MAX_ADDRESS_LEN`, `MAX_CONTENT_LEN`, `MAX_WRAPPED_KEY_LEN`) |
 
 `routes` lives inside `params`; it has its own row only to keep the table readable. Each module
@@ -48,8 +48,6 @@ also re-exports the kind it handles from `params`, and the crate root re-exports
 
 ```toml
 moreinlaw-kernel = "0.3"
-# the maintainer instance also signs directory entries:
-moreinlaw-kernel = { version = "0.3", features = ["directory"] }
 ```
 
 ## Tests

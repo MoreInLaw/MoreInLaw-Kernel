@@ -2,8 +2,8 @@
 //! a MoreInLaw Host, and here is where to reach it". The phone app lists organizations from
 //! these and ignores any entry the maintainer key did not sign.
 //!
-//! Only the maintainer instance signs these, so this module sits behind the `directory`
-//! feature. Other Hosts apply with a kind-30779 registration instead (`registration`).
+//! Only the maintainer instance signs these. Other Hosts apply with a kind-30779 registration
+//! instead (`registration`).
 
 use nostr::prelude::*;
 

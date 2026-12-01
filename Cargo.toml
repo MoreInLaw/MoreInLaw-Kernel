@@ -1,6 +1,6 @@
 [package]
 name = "moreinlaw-kernel"
-version = "0.3.3"
+version = "0.3.4"
 edition = "2021"
 rust-version = "1.82"
 description = "The MoreInLaw federation protocol: what every instance must agree on to stay on the network."
@@ -23,9 +23,3 @@ base64 = "0.21"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 
-[features]
-# The maintainer-signed kind-30778 directory entry. Only the maintainer instance signs these.
-directory = []
-
-[package.metadata.docs.rs]
-all-features = true

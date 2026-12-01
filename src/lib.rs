@@ -7,7 +7,6 @@
 
 pub mod badge;
 pub mod count;
-#[cfg(feature = "directory")]
 pub mod directory;
 pub mod lists;
 pub mod manifest;
