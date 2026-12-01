@@ -16,7 +16,7 @@ trust each other. Anything one instance could change without another noticing st
 |---|---|
 | Event kinds, tags, `d` values, schema version | Screens, branding, wording |
 | How a registration, list or badge is built and checked | Where rows are stored |
-| The paths peers call on each other | Which relays or HTTP client are used |
+| The paths peers call on each other | Which relays an instance actually uses (the kernel only ships the defaults) or which HTTP client |
 | Size limits and time windows that decide acceptance | Sync timers, retries, logging |
 
 ## Constraints
