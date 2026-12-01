@@ -87,7 +87,7 @@ pub fn check_https_url(label: &str, raw: &str, allow_path: bool) -> Result<(), S
     Ok(())
 }
 
-fn check_relay(raw: &str) -> Result<(), String> {
+pub fn check_relay(raw: &str) -> Result<(), String> {
     let url = Url::parse(raw).map_err(|_| format!("relay {raw:?} is not a valid URL"))?;
     let bad = url.scheme() != "wss"
         || url.host_str().is_none()

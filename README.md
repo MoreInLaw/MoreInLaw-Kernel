@@ -32,9 +32,9 @@ trust each other. Anything one instance could change without another noticing st
 
 | Module | Holds |
 |---|---|
-| `params` | Event kinds (`BADGE_KIND`, `ORG_DIRECTORY_KIND`, `REGISTRATION_KIND`, `LIST_KIND`, `ROSTER_KIND`, `NIP98_KIND`, `MANIFEST_KIND`), `SCHEMA_VERSION`, `DISCOVERY_TAG`, `d` values (`ORGS_SET_D`, `VERIFIED_SET_D`, `ROSTER_D`, `NIP58_DEFINITION_SLUG`) and limits (`MAX_NAME_CHARS`, `MAX_RELAYS`, `MAX_URL_CHARS`, `MAX_LIST_COORDS`, `NIP98_WINDOW_SECS`) |
+| `params` | Event kinds (`BADGE_KIND`, `ORG_DIRECTORY_KIND`, `REGISTRATION_KIND`, `LIST_KIND`, `ROSTER_KIND`, `NIP98_KIND`, `MANIFEST_KIND`), `SCHEMA_VERSION`, `DISCOVERY_TAG`, `d` values (`ORGS_SET_D`, `VERIFIED_SET_D`, `ROSTER_D`, `NIP58_DEFINITION_SLUG`) and limits (`MAX_NAME_CHARS`, `MAX_RELAYS`, `MAX_URL_CHARS`, `MAX_LIST_COORDS`, `NIP98_WINDOW_SECS`) and the default relay list `DEFAULT_RELAYS` |
 | `params::routes` | The paths peers call on each other: `HOST_IDENTITY`, `HOST_BRANDING_LOGO`, `FEDERATION_SUMMARY`, `FEDERATION_HELLO`, `FEDERATION_VERIFICATIONS`, `DEFAULT_API_SUFFIX` |
-| `registration` | The kind-30779 registration: `RegistrationInput`, `HostRegistration`, `validate_input`, `build_registration_event`, `build_registration_event_at`, `parse_registration`, `valid_slug`, `check_https_url`, `effective_api_base` |
+| `registration` | The kind-30779 registration: `RegistrationInput`, `HostRegistration`, `validate_input`, `build_registration_event`, `build_registration_event_at`, `parse_registration`, `valid_slug`, `check_https_url`, `check_relay`, `effective_api_base` |
 | `lists` | `30779:<hex>:<slug>` coordinates and the two kind-30003 lists: `coord`, `parse_coord`, `build_org_set`, `build_org_set_at`, `build_verified_list`, `parse_list` |
 | `nip98` | Peer-to-peer request auth: `nip98_header`, `verify_nip98`, `verify_nip98_at` |
 | `proof` | The address proof: `HostIdentityResponse`, `check_identity`, `api_on_own_site`, `registration_for`, `accept_registration`, `is_public_ip`, `NO_REGISTRATION_ERROR` |
