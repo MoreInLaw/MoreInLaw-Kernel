@@ -37,13 +37,16 @@ trust each other. Anything one instance could change without another noticing st
 | `lists` | `30779:<hex>:<slug>` coordinates, the public organization set, the private verified list |
 | `nip98` | Peer-to-peer request auth: `nip98_header`, `verify_nip98` |
 | `proof` | The address proof: `HostIdentityResponse`, `check_identity`, `api_on_own_site`, `accept_registration`, `is_public_ip` |
+| `count` | `verified_by_count` over each peer's `PeerList` |
+| `badge` | The kind-30777 lawyer badge: `build_badge`, `parse_badge` |
+| `directory` | The maintainer-signed kind-30778 entry and its withdrawal. Behind the `directory` feature |
+| `manifest` | The kind-4777 verification manifest: `verify_manifest`, `reviewed_hash` |
 
-Still in the backend, to move next (in this order):
-
-1. `count`: `verified_by_count`, once `PeerListRow` no longer derives `sqlx::FromRow`.
-2. `badge`: the kind-30777 builder, split out of `try_publish_badge`, plus a `parse_badge`
-   verifier, which does not exist anywhere yet.
-3. `directory` (kind 30778, behind a feature) and `manifest` (kind 4777).
+```toml
+moreinlaw-kernel = "0.3"
+# the maintainer instance also signs directory entries:
+moreinlaw-kernel = { version = "0.3", features = ["directory"] }
+```
 
 ## Tests
 
@@ -51,10 +54,10 @@ Still in the backend, to move next (in this order):
 cargo test
 ```
 
-`tests/vectors/` holds events signed once with a published test key and never regenerated.
-`tests/vectors.rs` parses them with today's rules, so a change that would make other
-organizations' existing events unreadable fails here first. An implementation in another
-language can run the same files to prove it agrees.
+Each module carries its own unit tests. The frozen vectors (`tests/vectors/`, events signed once
+with a published test key and never regenerated) and their generator (`examples/gen_vectors.rs`)
+are kept by the maintainers outside this repository; they catch a change that would make other
+organizations' existing events unreadable.
 
 To add a vector for a new schema version:
 
