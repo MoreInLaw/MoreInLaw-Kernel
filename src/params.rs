@@ -31,6 +31,14 @@ pub const NIP58_DEFINITION_SLUG: &str = "certified-moreinlawyer";
 
 pub const MAX_NAME_CHARS: usize = 120;
 pub const MAX_RELAYS: usize = 10;
+/// The relays MoreInLaw reads and publishes to by default; unlike the values above, editing this list breaks nothing.
+pub const DEFAULT_RELAYS: &[&str] = &[
+    "wss://relay.damus.io",
+    "wss://relay.snort.social",
+    "wss://relay.primal.net",
+    "wss://nos.lol",
+    "wss://relay.nostr.band",
+];
 pub const MAX_URL_CHARS: usize = 200;
 pub const MAX_LIST_COORDS: usize = 2000;
 pub const NIP98_WINDOW_SECS: u64 = 60;
@@ -82,5 +90,15 @@ mod tests {
             "/api/federation/verifications"
         );
         assert_eq!(routes::DEFAULT_API_SUFFIX, "/backend");
+    }
+
+    #[test]
+    fn default_relays_are_valid() {
+        for relay in DEFAULT_RELAYS {
+            crate::registration::check_relay(relay).unwrap();
+        }
+        let unique: std::collections::HashSet<_> = DEFAULT_RELAYS.iter().collect();
+        assert_eq!(unique.len(), DEFAULT_RELAYS.len());
+        assert!(DEFAULT_RELAYS.len() <= MAX_RELAYS);
     }
 }
