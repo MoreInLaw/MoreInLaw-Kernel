@@ -42,12 +42,13 @@ trust each other. Anything one instance could change without another noticing st
 | `badge` | The kind-30777 lawyer badge: `Badge`, `build_badge`, `build_badge_at`, `parse_badge`, `STATUS_ACTIVE`, `STATUS_REVOKED` |
 | `directory` | The maintainer-signed kind-30778 entry: `EntryStatus`, `DirectoryOrg`, `build_directory_event`, `build_directory_event_at`, `build_withdrawal` |
 | `manifest` | The kind-4777 verification manifest: `verify_manifest`, `reviewed_hash`, `sha256_hex`, `ManifestObject`, `VerifiedManifest`, `ManifestRejection`, `KINDS`, `CIPHER`, `SCREENING_LABELS` and limits (`FUTURE_SKEW_SECS`, `MAX_NAME_LEN`, `MAX_COUNTRY_LEN`, `MAX_ADDRESS_LEN`, `MAX_CONTENT_LEN`, `MAX_WRAPPED_KEY_LEN`) |
+| `roster` | The kind-30000 host-group roster: `build_roster`, `build_roster_at`, `parse_roster`, `ROSTER_KIND`, `ROSTER_D`, `MAX_ROSTER_MEMBERS` |
 
 `routes` lives inside `params`; it has its own row only to keep the table readable. Each module
 also re-exports the kind it handles from `params`, and the crate root re-exports `nostr`.
 
 ```toml
-moreinlaw-kernel = "0.3"
+moreinlaw-kernel = "0.4"
 ```
 
 ## Tests

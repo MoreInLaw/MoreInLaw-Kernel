@@ -1,6 +1,6 @@
 [package]
 name = "moreinlaw-kernel"
-version = "0.3.4"
+version = "0.4.0"
 edition = "2021"
 rust-version = "1.82"
 description = "The MoreInLaw federation protocol: what every instance must agree on to stay on the network."

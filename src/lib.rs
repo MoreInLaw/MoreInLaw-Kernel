@@ -14,6 +14,7 @@ pub mod nip98;
 pub mod params;
 pub mod proof;
 pub mod registration;
+pub mod roster;
 
 /// Re-exported so a caller signs and parses with the exact `nostr` version the rules were
 /// written against.
