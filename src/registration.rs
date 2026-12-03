@@ -10,8 +10,8 @@ use ::url::Url;
 use nostr::prelude::*;
 
 use crate::params::routes;
+use crate::params::{DEFAULT_RELAYS, MAX_NAME_CHARS, MAX_RELAYS, MAX_URL_CHARS};
 pub use crate::params::{DISCOVERY_TAG, REGISTRATION_KIND, SCHEMA_VERSION};
-use crate::params::{MAX_NAME_CHARS, MAX_RELAYS, MAX_URL_CHARS};
 
 const GEOHASH_ALPHABET: &str = "0123456789bcdefghjkmnpqrstuvwxyz";
 
@@ -121,6 +121,15 @@ pub fn validate_input(input: &RegistrationInput) -> Result<(), String> {
     }
     for relay in &input.relays {
         check_relay(relay)?;
+    }
+    // Peers only look for registrations on the default relays, so one that lists none of them
+    // is never found.
+    if !input
+        .relays
+        .iter()
+        .any(|r| DEFAULT_RELAYS.contains(&r.as_str()))
+    {
+        return Err("list at least one of the default relays".to_string());
     }
     if let Some(p) = &input.picture {
         check_https_url("picture", p, true)?;
@@ -250,6 +259,36 @@ pub fn parse_registration(event: &Event) -> Result<HostRegistration, String> {
         event_id: event.id.to_hex(),
         created_at: event.created_at.as_u64() as i64,
     })
+}
+
+/// Where an organization publishes and reads org-to-org events: every default relay, then its
+/// own. Own relays are added, never a replacement.
+pub fn with_default_relays(own: &[String]) -> Vec<String> {
+    let mut all: Vec<String> = DEFAULT_RELAYS.iter().map(|r| r.to_string()).collect();
+    for relay in own {
+        if !all.contains(relay) {
+            all.push(relay.clone());
+        }
+    }
+    all
+}
+
+/// The relays a registration lists: the organization's own first, so peers learn them, then
+/// default relays up to `MAX_RELAYS`. At most `MAX_RELAYS - 1` own relays are kept, so at least
+/// one default is always listed.
+pub fn registration_relays(own: &[String]) -> Vec<String> {
+    let mut list: Vec<String> = Vec::new();
+    for relay in own {
+        if list.len() < MAX_RELAYS - 1 && !list.contains(relay) {
+            list.push(relay.clone());
+        }
+    }
+    for relay in DEFAULT_RELAYS {
+        if list.len() < MAX_RELAYS && !list.iter().any(|r| r == relay) {
+            list.push(relay.to_string());
+        }
+    }
+    list
 }
 
 /// Where a client reaches this organization's API: the explicit `api` value, or the portal with
@@ -464,11 +503,35 @@ mod tests {
         i.relays = (0..11).map(|n| format!("wss://r{n}.example")).collect();
         assert!(validate_input(&i).is_err());
         i.relays = (0..10).map(|n| format!("wss://r{n}.example")).collect();
+        assert!(validate_input(&i).is_err(), "none of them is a default");
+        i.relays = (0..9).map(|n| format!("wss://r{n}.example")).collect();
+        i.relays.push("wss://nostr.mom".into());
         assert!(validate_input(&i).is_ok());
         i.relays = vec!["ws://relay.example".into()];
         assert!(validate_input(&i).is_err());
         i.relays = vec!["https://relay.example".into()];
         assert!(validate_input(&i).is_err());
+    }
+
+    #[test]
+    fn own_relays_are_added_to_the_defaults_never_replace_them() {
+        let own = |v: &[&str]| v.iter().map(|r| r.to_string()).collect::<Vec<_>>();
+        let all = with_default_relays(&own(&["wss://own.example", "wss://nos.lol"]));
+        assert_eq!(&all[..DEFAULT_RELAYS.len()], DEFAULT_RELAYS);
+        assert_eq!(all[DEFAULT_RELAYS.len()..], ["wss://own.example"]);
+
+        let listed = registration_relays(&own(&["wss://own.example"]));
+        assert_eq!(listed.len(), MAX_RELAYS);
+        assert_eq!(listed[0], "wss://own.example");
+        let many: Vec<String> = (0..20).map(|n| format!("wss://r{n}.example")).collect();
+        let listed = registration_relays(&many);
+        assert_eq!(listed.len(), MAX_RELAYS);
+        assert_eq!(listed[MAX_RELAYS - 1], DEFAULT_RELAYS[0]);
+        for own in [vec![], many, own(&["wss://nos.lol", "wss://nos.lol"])] {
+            let mut i = input();
+            i.relays = registration_relays(&own);
+            assert!(validate_input(&i).is_ok(), "{:?}", i.relays);
+        }
     }
 
     #[test]
