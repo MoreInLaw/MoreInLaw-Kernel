@@ -12,7 +12,7 @@ use nostr::prelude::*;
 pub use crate::params::{ROSTER_D, ROSTER_KIND};
 
 /// Maximum number of member `p` tags accepted or emitted in a single roster event.
-pub const MAX_ROSTER_MEMBERS: usize = 2000;
+pub const MAX_ROSTER_MEMBERS: usize = 10_000;
 
 /// The host-group roster for `members`, stamped now.
 pub fn build_roster(host: &Keys, members: &[PublicKey]) -> Result<Event, String> {
