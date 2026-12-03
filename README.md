@@ -16,7 +16,7 @@ trust each other. Anything one instance could change without another noticing st
 |---|---|
 | Event kinds, tags, `d` values, schema version | Screens, branding, wording |
 | How a registration, list or badge is built and checked | Where rows are stored |
-| The paths peers call on each other | Which relays an instance actually uses (the kernel only ships the defaults) or which HTTP client |
+| The paths peers call on each other, and the default relays every registration must list one of | The relays an instance adds on top of the defaults, chat relays, or which HTTP client |
 | Size limits and time windows that decide acceptance | Sync timers, retries, logging |
 
 ## Constraints
@@ -32,9 +32,9 @@ trust each other. Anything one instance could change without another noticing st
 
 | Module | Holds |
 |---|---|
-| `params` | Event kinds (`BADGE_KIND`, `ORG_DIRECTORY_KIND`, `REGISTRATION_KIND`, `LIST_KIND`, `ROSTER_KIND`, `NIP98_KIND`, `MANIFEST_KIND`), `SCHEMA_VERSION`, `DISCOVERY_TAG`, `d` values (`ORGS_SET_D`, `VERIFIED_SET_D`, `ROSTER_D`, `NIP58_DEFINITION_SLUG`) and limits (`MAX_NAME_CHARS`, `MAX_RELAYS`, `MAX_URL_CHARS`, `MAX_LIST_COORDS`, `NIP98_WINDOW_SECS`) and the default relay list `DEFAULT_RELAYS` |
+| `params` | Event kinds (`BADGE_KIND`, `ORG_DIRECTORY_KIND`, `REGISTRATION_KIND`, `LIST_KIND`, `ROSTER_KIND`, `NIP98_KIND`, `MANIFEST_KIND`), `SCHEMA_VERSION`, `DISCOVERY_TAG`, `d` values (`ORGS_SET_D`, `VERIFIED_SET_D`, `ROSTER_D`, `NIP58_DEFINITION_SLUG`) and limits (`MAX_NAME_CHARS`, `MAX_RELAYS`, `MAX_URL_CHARS`, `MAX_LIST_COORDS`, `NIP98_WINDOW_SECS`) and `DEFAULT_RELAYS`, the 10 org-to-org relays (never chat) every registration must list at least one of |
 | `params::routes` | The paths peers call on each other: `HOST_IDENTITY`, `HOST_BRANDING_LOGO`, `FEDERATION_SUMMARY`, `FEDERATION_HELLO`, `FEDERATION_VERIFICATIONS`, `DEFAULT_API_SUFFIX` |
-| `registration` | The kind-30779 registration: `RegistrationInput`, `HostRegistration`, `validate_input`, `build_registration_event`, `build_registration_event_at`, `parse_registration`, `valid_slug`, `check_https_url`, `check_relay`, `effective_api_base` |
+| `registration` | The kind-30779 registration: `RegistrationInput`, `HostRegistration`, `validate_input`, `build_registration_event`, `build_registration_event_at`, `parse_registration`, `valid_slug`, `check_https_url`, `check_relay`, `effective_api_base`, `with_default_relays` (where to publish: defaults plus own), `registration_relays` (what to list: own first, then defaults up to `MAX_RELAYS`) |
 | `lists` | `30779:<hex>:<slug>` coordinates and the two kind-30003 lists: `coord`, `parse_coord`, `build_org_set`, `build_org_set_at`, `build_verified_list`, `parse_list` |
 | `nip98` | Peer-to-peer request auth: `nip98_header`, `verify_nip98`, `verify_nip98_at` |
 | `proof` | The address proof: `HostIdentityResponse`, `check_identity`, `api_on_own_site`, `registration_for`, `accept_registration`, `is_public_ip`, `NO_REGISTRATION_ERROR` |
@@ -42,13 +42,14 @@ trust each other. Anything one instance could change without another noticing st
 | `badge` | The kind-30777 lawyer badge: `Badge`, `build_badge`, `build_badge_at`, `parse_badge`, `STATUS_ACTIVE`, `STATUS_REVOKED` |
 | `directory` | The maintainer-signed kind-30778 entry: `EntryStatus`, `DirectoryOrg`, `build_directory_event`, `build_directory_event_at`, `build_withdrawal` |
 | `manifest` | The kind-4777 verification manifest: `verify_manifest`, `reviewed_hash`, `sha256_hex`, `ManifestObject`, `VerifiedManifest`, `ManifestRejection`, `KINDS`, `CIPHER`, `SCREENING_LABELS` and limits (`FUTURE_SKEW_SECS`, `MAX_NAME_LEN`, `MAX_COUNTRY_LEN`, `MAX_ADDRESS_LEN`, `MAX_CONTENT_LEN`, `MAX_WRAPPED_KEY_LEN`) |
+| `api` | What the phone app calls on an organization's API, as `api::paths` (`LOGIN_*`, `LOGOUT`, `LAWYER_VERIFICATION_*`, `LAWYER_APPROVAL_STATUS`, `ACCOUNT_BADGE`, `HOST_ORGANIZATIONS`, `HOST_BRANDING`); `api::auth` (`VerifyLoginRequest`, `NostrEventPayload`, `LoginClient`, `LoginStatus`, the response bodies, `verify_login`, `signature_valid`, `check_server_tag`, `origin_of`, `canonical_npub`, `LoginRejection`, `CHALLENGE_LEN`, `CHALLENGE_TTL_SECS`); `api::lawyer_verification` (request and response bodies, `verification_state`, `watermarked_copy_state`, `revocation`, `public_approval_status`); `api::account` (`AccountBadgeResponse`, `PublicHostOrganization`, `HostBrandingResponse`); `api::ErrorBody` |
 | `roster` | The kind-30000 host-group roster: `build_roster`, `build_roster_at`, `parse_roster`, `ROSTER_KIND`, `ROSTER_D`, `MAX_ROSTER_MEMBERS` |
 
 `routes` lives inside `params`; it has its own row only to keep the table readable. Each module
 also re-exports the kind it handles from `params`, and the crate root re-exports `nostr`.
 
 ```toml
-moreinlaw-kernel = "0.4"
+moreinlaw-kernel = "0.5"
 ```
 
 ## Tests

@@ -31,13 +31,20 @@ pub const NIP58_DEFINITION_SLUG: &str = "certified-moreinlawyer";
 
 pub const MAX_NAME_CHARS: usize = 120;
 pub const MAX_RELAYS: usize = 10;
-/// The relays MoreInLaw reads and publishes to by default; unlike the values above, editing this list breaks nothing.
+/// Where organizations meet: every registration lists at least one of these, and an instance
+/// publishes and reads org-to-org events on all of them plus its own. Not for chat. Removing one
+/// drops every registration that lists only it; adding one breaks nothing.
 pub const DEFAULT_RELAYS: &[&str] = &[
     "wss://relay.damus.io",
-    "wss://relay.snort.social",
-    "wss://relay.primal.net",
     "wss://nos.lol",
-    "wss://relay.nostr.band",
+    "wss://relay.primal.net",
+    "wss://relay.snort.social",
+    "wss://nostr.mom",
+    "wss://relay.nostr.net",
+    "wss://offchain.pub",
+    "wss://relay.nostrplebs.com",
+    "wss://nostr-pub.wellorder.net",
+    "wss://nostr.oxtr.dev",
 ];
 pub const MAX_URL_CHARS: usize = 200;
 pub const MAX_LIST_COORDS: usize = 2000;

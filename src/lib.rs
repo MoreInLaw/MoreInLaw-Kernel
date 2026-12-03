@@ -5,6 +5,7 @@
 //! Everything here is a pure function of its arguments: no database, no network, no
 //! environment. The backend supplies those and calls in. `README.md` says what belongs here.
 
+pub mod api;
 pub mod badge;
 pub mod count;
 pub mod directory;
