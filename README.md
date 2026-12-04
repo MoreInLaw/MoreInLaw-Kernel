@@ -32,7 +32,7 @@ trust each other. Anything one instance could change without another noticing st
 
 | Module | Holds |
 |---|---|
-| `params` | Event kinds (`BADGE_KIND`, `ORG_DIRECTORY_KIND`, `REGISTRATION_KIND`, `LIST_KIND`, `ROSTER_KIND`, `NIP98_KIND`, `MANIFEST_KIND`), `SCHEMA_VERSION`, `DISCOVERY_TAG`, `d` values (`ORGS_SET_D`, `VERIFIED_SET_D`, `ROSTER_D`, `NIP58_DEFINITION_SLUG`) and limits (`MAX_NAME_CHARS`, `MAX_RELAYS`, `MAX_URL_CHARS`, `MAX_LIST_COORDS`, `NIP98_WINDOW_SECS`) and `DEFAULT_RELAYS`, the 10 org-to-org relays (never chat) every registration must list at least one of |
+| `params` | Event kinds (`BADGE_KIND`, `ORG_DIRECTORY_KIND`, `REGISTRATION_KIND`, `LIST_KIND`, `ROSTER_KIND`, `NIP98_KIND`, `MANIFEST_KIND`, `CALENDAR_DATE_KIND`, `CALENDAR_TIME_KIND`), `SCHEMA_VERSION`, `DISCOVERY_TAG`, `d` values (`ORGS_SET_D`, `VERIFIED_SET_D`, `ROSTER_D`, `NIP58_DEFINITION_SLUG`) and limits (`MAX_NAME_CHARS`, `MAX_RELAYS`, `MAX_URL_CHARS`, `MAX_LIST_COORDS`, `NIP98_WINDOW_SECS`) and `DEFAULT_RELAYS`, the 10 org-to-org relays (never chat) every registration must list at least one of |
 | `params::routes` | The paths peers call on each other: `HOST_IDENTITY`, `HOST_BRANDING_LOGO`, `FEDERATION_SUMMARY`, `FEDERATION_HELLO`, `FEDERATION_VERIFICATIONS`, `DEFAULT_API_SUFFIX` |
 | `registration` | The kind-30779 registration: `RegistrationInput`, `HostRegistration`, `validate_input`, `build_registration_event`, `build_registration_event_at`, `parse_registration`, `valid_slug`, `check_https_url`, `check_relay`, `effective_api_base`, `with_default_relays` (where to publish: defaults plus own), `registration_relays` (what to list: own first, then defaults up to `MAX_RELAYS`) |
 | `lists` | `30779:<hex>:<slug>` coordinates and the two kind-30003 lists: `coord`, `parse_coord`, `build_org_set`, `build_org_set_at`, `build_verified_list`, `parse_list` |
@@ -42,14 +42,15 @@ trust each other. Anything one instance could change without another noticing st
 | `badge` | The kind-30777 lawyer badge: `Badge`, `build_badge`, `build_badge_at`, `parse_badge`, `STATUS_ACTIVE`, `STATUS_REVOKED` |
 | `directory` | The maintainer-signed kind-30778 entry: `EntryStatus`, `DirectoryOrg`, `build_directory_event`, `build_directory_event_at`, `build_withdrawal` |
 | `manifest` | The kind-4777 verification manifest: `verify_manifest`, `reviewed_hash`, `sha256_hex`, `ManifestObject`, `VerifiedManifest`, `ManifestRejection`, `KINDS`, `CIPHER`, `SCREENING_LABELS` and limits (`FUTURE_SKEW_SECS`, `MAX_NAME_LEN`, `MAX_COUNTRY_LEN`, `MAX_ADDRESS_LEN`, `MAX_CONTENT_LEN`, `MAX_WRAPPED_KEY_LEN`) |
-| `api` | What the phone app calls on an organization's API, as `api::paths` (`LOGIN_*`, `LOGOUT`, `LAWYER_VERIFICATION_*`, `LAWYER_APPROVAL_STATUS`, `ACCOUNT_BADGE`, `HOST_ORGANIZATIONS`, `HOST_BRANDING`); `api::auth` (`VerifyLoginRequest`, `NostrEventPayload`, `LoginClient`, `LoginStatus`, the response bodies, `verify_login`, `signature_valid`, `check_server_tag`, `origin_of`, `canonical_npub`, `LoginRejection`, `CHALLENGE_LEN`, `CHALLENGE_TTL_SECS`); `api::lawyer_verification` (request and response bodies, `verification_state`, `watermarked_copy_state`, `revocation`, `public_approval_status`); `api::account` (`AccountBadgeResponse`, `PublicHostOrganization`, `HostBrandingResponse`); `api::ErrorBody` |
+| `api` | What the phone app calls on an organization's API, as `api::paths` (`LOGIN_*`, `LOGOUT`, `LAWYER_VERIFICATION_*`, `LAWYER_APPROVAL_STATUS`, `ACCOUNT_BADGE`, `HOST_ORGANIZATIONS`, `HOST_BRANDING`, `LAWYERS_LIST`, `PRACTICE_AREAS`, `LAWYER_UNAVAILABLE_SLOTS`, `BOOKING_*`); `api::auth` (`VerifyLoginRequest`, `NostrEventPayload`, `LoginClient`, `LoginStatus`, the response bodies, `verify_login`, `signature_valid`, `check_server_tag`, `origin_of`, `canonical_npub`, `LoginRejection`, `CHALLENGE_LEN`, `CHALLENGE_TTL_SECS`); `api::lawyer_verification` (request and response bodies, `verification_state`, `watermarked_copy_state`, `revocation`, `public_approval_status`); `api::account` (`AccountBadgeResponse`, `PublicHostOrganization`, `HostBrandingResponse`); `api::calendar` (`LawyerNpub`, `BusySlot`, `LawyerAvailabilityResponse`); `api::bookings` (`ReserveSlotRequest`, `ReleaseSlotRequest`, `BookingRequest`, `BookingSummary`, `BookingRejection`, `validate_booking_request`, `may_book_role`, `booking_redirect_url`); `api::lawyers` (`PublicLawyer`, `LawyersFilterQuery`, `LawyerPageParams`, `LawyerDirectoryPage`, `parse_specialization_filter`, `parse_lawyer_page`); `api::ErrorBody` |
+| `calendar` | NIP-52 calendar availability (`CALENDAR_DATE_KIND` 31922, `CALENDAR_TIME_KIND` 31923) and shared slot rules: `CalendarRange`, `CalendarBlock`, `build_busy_block`, `build_busy_block_at`, `parse_calendar_event`, `slots_overlap`, `valid_window`, `is_iso_date`, `SLOT_DURATION_MINUTES`, `MORNING_HOURS`, `SLOT_STATUS_*`, `BUSY_SLOT_D_PREFIX` |
 | `roster` | The kind-30000 host-group roster: `build_roster`, `build_roster_at`, `parse_roster`, `ROSTER_KIND`, `ROSTER_D`, `MAX_ROSTER_MEMBERS` |
 
 `routes` lives inside `params`; it has its own row only to keep the table readable. Each module
 also re-exports the kind it handles from `params`, and the crate root re-exports `nostr`.
 
 ```toml
-moreinlaw-kernel = "0.5"
+moreinlaw-kernel = "0.6"
 ```
 
 ## Tests
