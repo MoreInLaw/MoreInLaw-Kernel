@@ -7,6 +7,8 @@ other instances still find it, prove its address and count its verifications.
 A copy that edits these rules still runs. It just stops being seen: other instances refuse its
 events, and it refuses theirs.
 
+A plain-English guide with diagrams, covering what the kernel does, what it protects against and how the network stays connected, is in [`docs/`](docs/README.md).
+
 ## The one rule for what belongs here
 
 Code belongs in the kernel if two instances must agree on it byte for byte to understand and
