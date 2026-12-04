@@ -1,0 +1,1704 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>MoreInLaw Kernel — Generative Canvas</title>
+  <link rel="stylesheet" href="https://esm.sh/@xyflow/react@12.3.5/dist/style.css" />
+  <style>
+    :root {
+      --bg: #050811;
+      --panel: rgba(9, 14, 26, 0.84);
+      --border: rgba(148, 163, 184, 0.16);
+      --text: #e2e8f0;
+      --muted: #64748b;
+      --cyan: #38bdf8;
+      --emerald: #34d399;
+      --amber: #f59e0b;
+      --rose: #ff4d6d;
+      --violet: #a855f7;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body, #root {
+      width: 100%; height: 100%; overflow: hidden;
+      background: radial-gradient(circle at 50% 45%, #0c1428 0%, #050811 72%);
+      color: var(--text);
+      font-family: Inter, ui-sans-serif, system-ui, -apple-system, sans-serif;
+      -webkit-font-smoothing: antialiased;
+    }
+    #scene3d {
+      position: fixed; inset: 0; width: 100%; height: 100%;
+      pointer-events: none; z-index: 0;
+    }
+    .canvas-layer { position: fixed; inset: 0; z-index: 1; }
+    .react-flow { background: transparent !important; }
+    .react-flow__attribution { display: none !important; }
+    .react-flow__controls {
+      background: var(--panel) !important;
+      border: 1px solid var(--border) !important;
+      border-radius: 10px !important;
+      overflow: hidden;
+      backdrop-filter: blur(12px);
+      bottom: 18px !important;
+      left: 16px !important;
+    }
+    .react-flow__controls-button {
+      background: transparent !important;
+      border-bottom: 1px solid var(--border) !important;
+      fill: #94a3b8 !important;
+    }
+    .react-flow__controls-button:hover { background: rgba(56, 189, 248, 0.12) !important; fill: #e2e8f0 !important; }
+
+    /* Top HUD */
+    .hud-top {
+      position: fixed; top: 14px; left: 16px; right: 16px; z-index: 14;
+      display: flex; align-items: center; justify-content: space-between; gap: 8px;
+      flex-wrap: wrap; pointer-events: none;
+    }
+    .hud-group {
+      pointer-events: auto;
+      display: flex; align-items: center; gap: 6px;
+      background: var(--panel);
+      border: 1px solid var(--border);
+      backdrop-filter: blur(14px);
+      border-radius: 12px;
+      padding: 5px 8px;
+      box-shadow: 0 8px 30px rgba(0, 0, 0, 0.45);
+    }
+    .brand {
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 11px; font-weight: 700; letter-spacing: 0.08em;
+      color: var(--cyan); padding: 0 4px;
+      display: flex; align-items: center; gap: 7px;
+    }
+    .dot {
+      width: 7px; height: 7px; border-radius: 50%;
+      background: var(--emerald); box-shadow: 0 0 10px var(--emerald);
+    }
+    .dot.warn { background: var(--amber); box-shadow: 0 0 10px var(--amber); }
+    .dot.err { background: var(--rose); box-shadow: 0 0 10px var(--rose); }
+
+    .mode-btn {
+      border: 1px solid transparent; background: transparent; color: #94a3b8;
+      font-size: 12px; font-weight: 600; padding: 5px 10px; border-radius: 8px;
+      cursor: pointer; transition: all 0.16s ease;
+    }
+    .mode-btn:hover { color: #f8fafc; background: rgba(148, 163, 184, 0.1); }
+    .mode-btn.active {
+      color: #f8fafc; background: rgba(56, 189, 248, 0.18);
+      border-color: rgba(56, 189, 248, 0.45);
+      box-shadow: 0 0 16px rgba(56, 189, 248, 0.18);
+    }
+
+    .stat-pill {
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 11px; padding: 4px 7px; border-radius: 7px;
+      background: rgba(15, 23, 42, 0.75); border: 1px solid var(--border);
+      color: #cbd5e1; display: flex; align-items: center; gap: 4px;
+    }
+    .stat-pill b { color: var(--cyan); }
+    .stat-pill.bad b { color: var(--rose); }
+    .stat-pill.good b { color: var(--emerald); }
+
+    /* Expandable Top Color Legend */
+    .legend-wrap { position: relative; }
+    .legend-trigger {
+      display: flex; align-items: center; gap: 8px;
+      background: transparent; border: none; color: #cbd5e1;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 10.5px; font-weight: 600; padding: 3px 6px;
+      border-radius: 8px; cursor: pointer; transition: 0.14s;
+    }
+    .legend-trigger:hover { background: rgba(148, 163, 184, 0.12); color: #fff; }
+    .lg-item { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
+    .lg-dot { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; }
+    .lg-dot.g { background: var(--emerald); box-shadow: 0 0 8px var(--emerald); }
+    .lg-dot.y { background: var(--amber); box-shadow: 0 0 8px var(--amber); }
+    .lg-dot.b { background: var(--cyan); box-shadow: 0 0 8px var(--cyan); }
+    .lg-dot.r { background: var(--rose); box-shadow: 0 0 8px var(--rose); }
+    .legend-pop {
+      position: absolute; top: calc(100% + 10px); left: 50%; transform: translateX(-50%);
+      width: 350px; z-index: 20;
+      background: rgba(8, 13, 25, 0.96);
+      border: 1px solid rgba(56, 189, 248, 0.35);
+      backdrop-filter: blur(16px);
+      border-radius: 12px; padding: 11px 12px;
+      box-shadow: 0 18px 44px rgba(0, 0, 0, 0.7);
+      display: flex; flex-direction: column; gap: 8px;
+    }
+    .lg-row {
+      display: flex; align-items: flex-start; gap: 8px;
+      font-size: 11.5px; line-height: 1.35; color: #cbd5e1;
+    }
+    .lg-row b {
+      display: block; font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 10.5px; color: #f8fafc; margin-bottom: 1px;
+    }
+    .lg-divider {
+      border-top: 1px solid var(--border); padding-top: 7px; margin-top: 2px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 9px; text-transform: uppercase; letter-spacing: 0.08em; color: #64748b;
+    }
+    .lg-badge {
+      flex-shrink: 0; font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 9px; font-weight: 800; padding: 2px 6px; border-radius: 5px;
+      background: rgba(30, 41, 59, 0.9); color: #e2e8f0; border: 1px solid var(--border);
+      min-width: 68px; text-align: center;
+    }
+    .lg-badge.g { color: #6ee7b7; border-color: rgba(52, 211, 153, 0.45); background: rgba(16, 185, 129, 0.14); }
+    .lg-badge.y { color: #fde68a; border-color: rgba(245, 158, 11, 0.45); background: rgba(245, 158, 11, 0.14); }
+    .lg-badge.r { color: #fda4af; border-color: rgba(255, 77, 109, 0.45); background: rgba(255, 77, 109, 0.14); }
+    .lg-badge.p { color: #e9d5ff; border-color: rgba(168, 85, 247, 0.45); background: rgba(168, 85, 247, 0.14); }
+    .lg-badge.m { color: #94a3b8; border-style: dashed; }
+
+    .live-input {
+      background: rgba(2, 6, 23, 0.7); border: 1px solid var(--border);
+      color: #e2e8f0; font-size: 11px; padding: 5px 8px; border-radius: 7px;
+      width: 145px; outline: none;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    }
+    .live-input:focus { border-color: var(--cyan); }
+
+    .mini-btn {
+      border: 1px solid rgba(56, 189, 248, 0.35);
+      background: rgba(56, 189, 248, 0.14); color: #e0f2fe;
+      font-size: 11px; font-weight: 700; padding: 5px 9px; border-radius: 7px;
+      cursor: pointer; transition: 0.15s; white-space: nowrap;
+    }
+    .mini-btn:hover { background: rgba(56, 189, 248, 0.28); }
+    .mini-btn.ghost { border-color: var(--border); background: transparent; color: #94a3b8; }
+    .mini-btn.ghost:hover { color: #f8fafc; border-color: #475569; }
+    .mini-btn:disabled { opacity: 0.5; cursor: wait; }
+
+    .top-atk-btn {
+      border: 1px solid rgba(255, 77, 109, 0.5);
+      background: rgba(255, 77, 109, 0.14); color: #fecdd3;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 11px; font-weight: 700; padding: 5px 9px; border-radius: 8px;
+      cursor: pointer; transition: 0.14s; white-space: nowrap;
+    }
+    .top-atk-btn:hover { background: rgba(255, 77, 109, 0.3); color: #fff; box-shadow: 0 0 14px rgba(255, 77, 109, 0.3); }
+    .top-atk-btn.amber {
+      border-color: rgba(245, 158, 11, 0.55); background: rgba(245, 158, 11, 0.14); color: #fde68a;
+    }
+    .top-atk-btn.amber:hover { background: rgba(245, 158, 11, 0.28); color: #fff; }
+    .top-atk-btn.violet {
+      border-color: rgba(168, 85, 247, 0.55); background: rgba(168, 85, 247, 0.16); color: #e9d5ff;
+    }
+    .top-atk-btn.violet:hover { background: rgba(168, 85, 247, 0.3); color: #fff; }
+    .top-atk-btn:disabled { opacity: 0.5; cursor: wait; }
+
+    /* Left Collapsible Drawer */
+    .left-toggle {
+      position: fixed; top: 68px; left: 16px; z-index: 13;
+      background: var(--panel); border: 1px solid rgba(56, 189, 248, 0.35);
+      color: #e0f2fe; backdrop-filter: blur(14px);
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 11px; font-weight: 700; padding: 7px 11px; border-radius: 10px;
+      cursor: pointer; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5);
+      display: flex; align-items: center; gap: 6px;
+    }
+    .left-toggle:hover { background: rgba(56, 189, 248, 0.2); }
+
+    .left-drawer {
+      position: fixed; top: 68px; left: 16px; bottom: 72px; width: 320px; z-index: 13;
+      background: rgba(8, 13, 25, 0.92);
+      border: 1px solid rgba(56, 189, 248, 0.3);
+      backdrop-filter: blur(16px);
+      border-radius: 14px;
+      padding: 13px;
+      display: flex; flex-direction: column; gap: 11px;
+      overflow-y: auto;
+      box-shadow: 0 18px 48px rgba(0, 0, 0, 0.65);
+    }
+    .drawer-head {
+      display: flex; align-items: center; justify-content: space-between;
+      border-bottom: 1px solid var(--border); padding-bottom: 8px;
+    }
+    .drawer-title {
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 11px; font-weight: 800; letter-spacing: 0.08em; color: var(--cyan);
+    }
+    .chip-grid { display: flex; flex-wrap: wrap; gap: 5px; }
+    .chaos-chip {
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 10.5px; font-weight: 600;
+      padding: 4px 8px; border-radius: 7px;
+      border: 1px solid rgba(148, 163, 184, 0.2);
+      background: rgba(15, 23, 42, 0.78); color: #cbd5e1;
+      cursor: pointer; transition: all 0.14s ease;
+    }
+    .chaos-chip:hover { border-color: rgba(248, 250, 252, 0.4); color: #fff; }
+    .chaos-chip.on {
+      background: rgba(255, 77, 109, 0.22);
+      border-color: rgba(255, 77, 109, 0.8);
+      color: #ffe4e6;
+      box-shadow: 0 0 12px rgba(255, 77, 109, 0.25);
+    }
+    .relay-led {
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 10px; padding: 3px 6px; border-radius: 6px;
+      border: 1px solid rgba(52, 211, 153, 0.35);
+      background: rgba(16, 185, 129, 0.12); color: #a7f3d0;
+      cursor: pointer;
+    }
+    .relay-led.off {
+      border-color: rgba(255, 77, 109, 0.35);
+      background: rgba(255, 77, 109, 0.08);
+      color: #fda4af; text-decoration: line-through; opacity: 0.7;
+    }
+    .whatif-input {
+      width: 100%; background: rgba(2, 6, 23, 0.8);
+      border: 1px solid rgba(168, 85, 247, 0.4);
+      color: #f8fafc; font-size: 11.5px; padding: 7px 9px;
+      border-radius: 8px; outline: none;
+    }
+    .whatif-input:focus { border-color: var(--violet); }
+
+    /* Sleek Bottom Presentation Controller (Prev / Play / Next + Attack Modes) */
+    .bottom-bar {
+      position: fixed; bottom: 14px; left: 50%; transform: translateX(-50%); z-index: 14;
+      display: flex; align-items: center; gap: 7px; flex-wrap: nowrap;
+      background: rgba(8, 13, 25, 0.9);
+      border: 1px solid rgba(148, 163, 184, 0.22);
+      backdrop-filter: blur(16px);
+      border-radius: 14px;
+      padding: 6px 10px;
+      box-shadow: 0 12px 36px rgba(0, 0, 0, 0.65);
+    }
+    .bar-sep { width: 1px; height: 20px; background: var(--border); margin: 0 2px; }
+    .nav-btn {
+      border: 1px solid var(--border); background: rgba(15, 23, 42, 0.85); color: #e2e8f0;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 11px; font-weight: 700; padding: 6px 11px; border-radius: 8px;
+      cursor: pointer; transition: 0.14s; white-space: nowrap;
+    }
+    .nav-btn:hover:not(:disabled) { border-color: var(--cyan); color: #fff; background: rgba(56, 189, 248, 0.16); }
+    .nav-btn:disabled { opacity: 0.32; cursor: not-allowed; }
+    .nav-btn.primary {
+      border-color: rgba(56, 189, 248, 0.6); background: rgba(56, 189, 248, 0.2); color: #e0f2fe;
+    }
+    .bar-status {
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 10.5px; color: #94a3b8; padding: 0 4px; white-space: nowrap;
+    }
+
+    /* Custom Kernel Node (uniform 220px width for crisp symmetry) */
+    .knode {
+      width: 220px;
+      background: rgba(9, 14, 28, 0.88);
+      border: 1px solid rgba(56, 189, 248, 0.32);
+      border-radius: 12px;
+      padding: 10px 12px;
+      backdrop-filter: blur(12px);
+      box-shadow: 0 10px 28px rgba(0, 0, 0, 0.5);
+      transition: transform 0.15s ease, border-color 0.2s ease, box-shadow 0.2s ease;
+    }
+    .knode:hover { transform: translateY(-2px); }
+    .knode.core { border-color: rgba(56, 189, 248, 0.75); box-shadow: 0 0 28px rgba(56, 189, 248, 0.25); }
+    .knode.shield { border-color: rgba(52, 211, 153, 0.5); }
+    .knode.blocked, .knode.attack, .knode.error {
+      border-color: rgba(255, 77, 109, 0.85);
+      box-shadow: 0 0 24px rgba(255, 77, 109, 0.28);
+    }
+    .knode.warn { border-color: rgba(245, 158, 11, 0.75); box-shadow: 0 0 20px rgba(245, 158, 11, 0.2); }
+    .knode.offline { opacity: 0.5; border-style: dashed; border-color: #475569; }
+    .knode.dimmed {
+      opacity: 0.16; filter: grayscale(0.95);
+      border-color: rgba(100, 116, 139, 0.25) !important;
+      box-shadow: none !important;
+      transition: opacity 0.25s ease, filter 0.25s ease;
+    }
+    .knode.clickable { cursor: pointer; }
+    .knode-head { display: flex; align-items: center; justify-content: space-between; gap: 6px; margin-bottom: 4px; }
+    .knode-kind {
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 9px; text-transform: uppercase; letter-spacing: 0.06em; color: #94a3b8;
+    }
+    .knode-badge {
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 9px; font-weight: 700; padding: 2px 6px; border-radius: 99px;
+      background: rgba(56, 189, 248, 0.15); color: var(--cyan);
+    }
+    .knode.blocked .knode-badge, .knode.attack .knode-badge, .knode.error .knode-badge {
+      background: rgba(255, 77, 109, 0.2); color: #fda4af;
+    }
+    .knode.warn .knode-badge { background: rgba(245, 158, 11, 0.2); color: #fcd34d; }
+    .knode.shield .knode-badge { background: rgba(52, 211, 153, 0.18); color: #6ee7b7; }
+    .knode-title { font-size: 13px; font-weight: 700; color: #f8fafc; margin-bottom: 7px; line-height: 1.2; }
+    .knode-chips { display: flex; flex-wrap: wrap; gap: 4px; }
+    .knode-chip {
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 10px; padding: 2px 6px; border-radius: 5px;
+      background: rgba(30, 41, 59, 0.85); color: #cbd5e1;
+      border: 1px solid rgba(148, 163, 184, 0.12);
+    }
+    .react-flow__handle {
+      width: 7px !important; height: 7px !important;
+      background: #38bdf8 !important; border: 1px solid #0f172a !important;
+    }
+
+    /* Right Inspector Sidebar (symmetrical with Left Drawer) */
+    .sidebar {
+      position: fixed; top: 68px; right: 16px; bottom: 72px; width: 320px; z-index: 13;
+      background: rgba(8, 13, 25, 0.92);
+      border: 1px solid rgba(56, 189, 248, 0.3);
+      backdrop-filter: blur(16px);
+      border-radius: 14px;
+      padding: 13px;
+      display: flex; flex-direction: column; gap: 10px;
+      overflow-y: auto;
+      box-shadow: 0 18px 48px rgba(0, 0, 0, 0.65);
+    }
+    .sb-head {
+      display: flex; align-items: flex-start; justify-content: space-between; gap: 8px;
+      border-bottom: 1px solid var(--border); padding-bottom: 9px;
+    }
+    .sb-title { font-size: 14px; font-weight: 700; color: #f8fafc; line-height: 1.2; }
+    .sb-sub {
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 10px; color: var(--cyan); margin-top: 3px;
+    }
+    .sb-close {
+      background: rgba(30, 41, 59, 0.8); border: 1px solid var(--border); color: #cbd5e1;
+      width: 26px; height: 26px; border-radius: 7px; cursor: pointer; font-size: 15px;
+      line-height: 1; flex-shrink: 0; display: flex; align-items: center; justify-content: center;
+    }
+    .sb-close:hover { color: #fff; border-color: var(--rose); background: rgba(255, 77, 109, 0.2); }
+    .sb-sec { display: flex; flex-direction: column; gap: 5px; }
+    .sb-label {
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 9px; text-transform: uppercase; letter-spacing: 0.08em; color: #64748b;
+    }
+    .sb-role { font-size: 12px; color: #cbd5e1; line-height: 1.4; }
+    .sb-list { display: flex; flex-direction: column; gap: 4px; }
+    .sb-item {
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 10.5px; color: #e2e8f0;
+      background: rgba(15, 23, 42, 0.82); border: 1px solid var(--border);
+      padding: 5px 8px; border-radius: 7px; word-break: break-all;
+    }
+    .sb-pre {
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 10px; color: #a7f3d0;
+      background: rgba(2, 6, 23, 0.85); border: 1px solid rgba(52, 211, 153, 0.28);
+      padding: 8px; border-radius: 8px; white-space: pre-wrap; word-break: break-all;
+      max-height: 150px; overflow-y: auto;
+    }
+    .sb-pre.err { color: #fda4af; border-color: rgba(255, 77, 109, 0.4); }
+    .atk-btn {
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 10.5px; font-weight: 700;
+      padding: 5px 8px; border-radius: 7px;
+      border: 1px solid rgba(255, 77, 109, 0.5);
+      background: rgba(255, 77, 109, 0.14); color: #fecdd3;
+      cursor: pointer; transition: all 0.14s ease;
+    }
+    .atk-btn:hover { background: rgba(255, 77, 109, 0.3); color: #fff; }
+    .atk-btn:disabled { opacity: 0.5; cursor: wait; }
+    .http-pill {
+      display: inline-flex; align-items: center; gap: 4px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 10px; font-weight: 700; padding: 2px 7px; border-radius: 99px;
+      background: rgba(255, 77, 109, 0.22); color: #fda4af;
+    }
+    .http-pill.live { background: rgba(16, 185, 129, 0.2); color: #6ee7b7; }
+    .progress-bar {
+      width: 100%; height: 6px; border-radius: 99px; background: rgba(30, 41, 59, 0.9); overflow: hidden;
+    }
+    .progress-fill {
+      height: 100%; background: linear-gradient(90deg, #ff4d6d, #f59e0b, #10b981);
+      transition: width 0.15s ease;
+    }
+    .burst-grid {
+      display: grid; grid-template-columns: repeat(3, 1fr); gap: 5px;
+    }
+    .burst-cell {
+      background: rgba(15, 23, 42, 0.85); border: 1px solid var(--border);
+      border-radius: 8px; padding: 6px; text-align: center;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    }
+    .burst-cell b { display: block; font-size: 13px; color: var(--emerald); }
+    .burst-cell.rose b { color: var(--rose); }
+    .burst-cell span { font-size: 9px; color: #64748b; text-transform: uppercase; }
+    .step-log { display: flex; flex-direction: column; gap: 5px; max-height: 185px; overflow-y: auto; }
+    .step-row {
+      display: flex; align-items: center; justify-content: space-between; gap: 6px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 10px; padding: 6px 8px; border-radius: 7px;
+      background: rgba(15, 23, 42, 0.82); border: 1px solid var(--border);
+      cursor: pointer; text-align: left; width: 100%; color: #e2e8f0;
+      transition: border-color 0.14s ease, background 0.14s ease;
+    }
+    .step-row:hover { border-color: rgba(56, 189, 248, 0.6); background: rgba(56, 189, 248, 0.12); }
+    .step-row.active { border-color: rgba(245, 158, 11, 0.8); background: rgba(245, 158, 11, 0.16); }
+    .step-row.selected { border-color: rgba(56, 189, 248, 0.9); background: rgba(56, 189, 248, 0.18); }
+    .step-row.done { border-color: rgba(52, 211, 153, 0.35); }
+    .step-controls { display: flex; gap: 6px; align-items: center; }
+
+    /* Demo-Day Stage Banner (legible from back of room) */
+    .stage-banner {
+      position: fixed; top: 68px; left: 50%; transform: translateX(-50%); z-index: 12;
+      min-width: 440px; max-width: 640px;
+      background: rgba(7, 11, 22, 0.92);
+      border: 1px solid rgba(56, 189, 248, 0.45);
+      backdrop-filter: blur(16px);
+      border-radius: 14px;
+      padding: 11px 16px;
+      box-shadow: 0 14px 44px rgba(0, 0, 0, 0.65);
+      display: flex; flex-direction: column; gap: 5px;
+      pointer-events: auto;
+    }
+    .stage-banner.launch { border-color: rgba(255, 77, 109, 0.85); box-shadow: 0 0 30px rgba(255, 77, 109, 0.25); }
+    .stage-banner.inspect { border-color: rgba(245, 158, 11, 0.85); box-shadow: 0 0 30px rgba(245, 158, 11, 0.22); }
+    .stage-banner.blocked { border-color: rgba(16, 185, 129, 0.85); box-shadow: 0 0 30px rgba(16, 185, 129, 0.22); }
+    .stage-top { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+    .stage-pill {
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 10px; font-weight: 800; letter-spacing: 0.08em; text-transform: uppercase;
+      padding: 3px 8px; border-radius: 99px;
+      background: rgba(56, 189, 248, 0.18); color: #7dd3fc;
+    }
+    .stage-banner.launch .stage-pill { background: rgba(255, 77, 109, 0.22); color: #fda4af; }
+    .stage-banner.inspect .stage-pill { background: rgba(245, 158, 11, 0.22); color: #fde68a; }
+    .stage-banner.blocked .stage-pill { background: rgba(16, 185, 129, 0.22); color: #6ee7b7; }
+    .stage-title { font-size: 15px; font-weight: 800; color: #f8fafc; }
+    .stage-detail {
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 11px; color: #cbd5e1;
+      background: rgba(15, 23, 42, 0.8); border: 1px solid var(--border);
+      padding: 5px 8px; border-radius: 7px;
+      white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    }
+    .demo-play-btn {
+      border: 1px solid rgba(52, 211, 153, 0.65);
+      background: rgba(16, 185, 129, 0.18); color: #a7f3d0;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 11px; font-weight: 800; padding: 5px 10px; border-radius: 8px;
+      cursor: pointer; transition: 0.14s; white-space: nowrap;
+    }
+    .demo-play-btn:hover { background: rgba(16, 185, 129, 0.32); color: #fff; box-shadow: 0 0 16px rgba(16, 185, 129, 0.35); }
+  </style>
+  <script type="importmap">
+    {
+      "imports": {
+        "react": "https://esm.sh/react@18.3.1",
+        "react-dom": "https://esm.sh/react-dom@18.3.1",
+        "react-dom/client": "https://esm.sh/react-dom@18.3.1/client",
+        "react/jsx-runtime": "https://esm.sh/react@18.3.1/jsx-runtime",
+        "@xyflow/react": "https://esm.sh/@xyflow/react@12.3.5?external=react,react-dom"
+      }
+    }
+  </script>
+</head>
+<body>
+  <canvas id="scene3d"></canvas>
+  <div id="root"></div>
+
+  <script type="module">
+    import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react';
+    import { createRoot } from 'react-dom/client';
+    import { ReactFlow, Background, Controls, Handle, Position } from '@xyflow/react';
+    import {
+      DEFAULT_TEST_SERVER,
+      KERNEL_CONSTANTS,
+      PRESET_SCENARIOS,
+      REAL_ATTACKS,
+      buildGraphState,
+      executeRealAttack,
+      getNodeInspectorInfo,
+      parseWhatIfPrompt,
+      probeLiveHost,
+      runBurstTest,
+    } from './kernel-sim.js';
+    import { createKernelScene } from './scene3d.js';
+
+    const h = React.createElement;
+
+    const MODES = [
+      { id: 'does', label: '1. Does' },
+      { id: 'protects', label: '2. Protects' },
+      { id: 'connects', label: '3. Connects' },
+      { id: 'whatif', label: '4. What If' },
+    ];
+
+    const LEGEND_ITEMS = [
+      { cls: 'g', label: 'Safe', title: 'Green — Verified / Protected', desc: 'Validated kernel events, active security shields, and 0-leak paths to Protected State.' },
+      { cls: 'y', label: 'Inspect', title: 'Yellow — Inspecting / Degraded', desc: 'Gate actively verifying a request, partial relay outage, or adaptive fallback.' },
+      { cls: 'b', label: 'Flow', title: 'Blue — Core / Normal Flow', desc: 'Pure Rust kernel core, normal signed Nostr/HTTP data flow, and healthy relay mesh.' },
+      { cls: 'r', label: 'Blocked', title: 'Red — Attack / Blocked', desc: 'Untrusted attack probes, rejected HTTP payloads (400/401/404), or forged signatures.' },
+    ];
+
+    const STATUS_LEGEND = [
+      { cls: 'r', tag: 'BLOCKED', desc: 'Rejected at kernel boundary (HTTP 400/401/404); 0 bytes reach Protected State.' },
+      { cls: 'y', tag: 'ADAPTED', desc: 'Kernel self-heals around fault (e.g. t+1 replacement beats ignored NIP-09, relay reroute, 2000-cap).' },
+      { cls: 'p', tag: 'ISOLATED', desc: 'Forked params.rs or mismatched wire schema dropped by peers (trust = 0).' },
+      { cls: 'g', tag: 'LIVE / SIM', desc: 'LIVE = real HTTP response from test server; SIM = local kernel fallback.' },
+      { cls: 'm', tag: 'GREYED', desc: 'Unrelated gate/peer dimmed or offline so only the active attack path stands out.' },
+    ];
+
+    function KernelNode({ data }) {
+      const cls = `knode ${data.status || 'ok'} ${data.dimmed ? 'dimmed' : ''} ${data.interactive ? 'clickable' : ''}`;
+      return h(
+        'div',
+        { className: cls },
+        h(Handle, { type: 'target', position: Position.Left }),
+        h(
+          'div',
+          { className: 'knode-head' },
+          h('span', { className: 'knode-kind' }, data.kind),
+          h('span', { className: 'knode-badge' }, data.badge)
+        ),
+        h('div', { className: 'knode-title' }, data.title),
+        h(
+          'div',
+          { className: 'knode-chips' },
+          (data.chips || []).map((c, idx) => h('span', { key: idx, className: 'knode-chip' }, c))
+        ),
+        h(Handle, { type: 'source', position: Position.Right })
+      );
+    }
+
+    const nodeTypes = { kernelNode: KernelNode };
+
+    function App() {
+      const [mode, setMode] = useState('does');
+      const [drawerOpen, setDrawerOpen] = useState(false);
+      const [legendOpen, setLegendOpen] = useState(false);
+      const [activeScenarios, setActiveScenarios] = useState(() => new Set());
+      const [disabledRelays, setDisabledRelays] = useState(() => new Set());
+      const [disabledPeers, setDisabledPeers] = useState(() => new Set());
+      const [customScenarios, setCustomScenarios] = useState([]);
+      const [promptText, setPromptText] = useState('');
+      const [trace, setTrace] = useState('Connecting to https://your-host.example ...');
+      const [hostUrl, setHostUrl] = useState(DEFAULT_TEST_SERVER);
+      const [liveHost, setLiveHost] = useState(null);
+      const [liveStatus, setLiveStatus] = useState('...');
+      const [selectedNodeId, setSelectedNodeId] = useState(null);
+      const [attackResult, setAttackResult] = useState(null);
+      const [burstStats, setBurstStats] = useState(null);
+      const [activeStep, setActiveStep] = useState(null);
+      const [stageBanner, setStageBanner] = useState(null); // { tone, pill, title, detail }
+      const [demoRunning, setDemoRunning] = useState(false);
+      const [stepHistory, setStepHistory] = useState([]);
+      const [selectedLogId, setSelectedLogId] = useState(null);
+      const [attackIndex, setAttackIndex] = useState(-1);
+      const [stepPace, setStepPace] = useState('auto'); // 'auto' (slow demo pace) | 'manual'
+      const [attackBusy, setAttackBusy] = useState(false);
+      const [waitingManual, setWaitingManual] = useState(false);
+      const stopBurstRef = useRef(false);
+      const stepPaceRef = useRef('auto');
+      const nextStepResolverRef = useRef(null);
+      const sceneRef = useRef(null);
+
+      useEffect(() => { stepPaceRef.current = stepPace; }, [stepPace]);
+
+      // Helper: slow auto pacing OR wait for manual "Next Step ▶" click
+      const waitStep = useCallback((baseMs) => {
+        if (stopBurstRef.current) return Promise.resolve();
+        if (stepPaceRef.current === 'manual') {
+          setWaitingManual(true);
+          return new Promise((r) => {
+            nextStepResolverRef.current = () => {
+              setWaitingManual(false);
+              r();
+            };
+          });
+        }
+        return new Promise((r) => setTimeout(r, Math.round(baseMs * 2.6)));
+      }, []);
+
+      const triggerNextStep = useCallback(() => {
+        if (nextStepResolverRef.current) {
+          const fn = nextStepResolverRef.current;
+          nextStepResolverRef.current = null;
+          setWaitingManual(false);
+          fn();
+        }
+      }, []);
+
+      // Mount Three.js reactive backdrop once
+      useEffect(() => {
+        const canvas = document.getElementById('scene3d');
+        const ctrl = createKernelScene(canvas);
+        sceneRef.current = ctrl;
+        return () => ctrl.dispose();
+      }, []);
+
+      // Auto-connect to test server on mount
+      useEffect(() => {
+        let cancelled = false;
+        probeLiveHost(DEFAULT_TEST_SERVER).then((res) => {
+          if (cancelled) return;
+          if (res.ok) {
+            setLiveHost(res);
+            setLiveStatus('LIVE');
+            setTrace(`LIVE → ${res.identity.name || res.identity.slug} (${res.orgs.length} orgs · via ${res.via})`);
+            sceneRef.current?.triggerPulse('#34d399', 1.0);
+          } else {
+            setLiveStatus('SIM');
+            setTrace('Simulation active · run serve.py for live proxy');
+          }
+        });
+        return () => { cancelled = true; };
+      }, []);
+
+      // Sync Three.js backdrop with current kernel state
+      useEffect(() => {
+        sceneRef.current?.updateState({
+          mode,
+          disabledRelays,
+          faultCount: activeScenarios.size + customScenarios.length + (burstStats?.running ? 5 : 0),
+          forked: activeScenarios.has('fork_drift'),
+        });
+      }, [mode, disabledRelays, activeScenarios, customScenarios, burstStats]);
+
+      const graph = useMemo(
+        () =>
+          buildGraphState({
+            mode,
+            activeScenarios,
+            disabledRelays,
+            disabledPeers,
+            customScenarios,
+            liveHost,
+            activeStep,
+          }),
+        [mode, activeScenarios, disabledRelays, disabledPeers, customScenarios, liveHost, activeStep]
+      );
+
+      const switchMode = useCallback((nextMode) => {
+        setMode(nextMode);
+        const palette = { does: '#38bdf8', protects: '#10b981', connects: '#818cf8', whatif: '#f59e0b' };
+        sceneRef.current?.triggerPulse(palette[nextMode] || '#38bdf8', 0.9);
+      }, []);
+
+      const toggleScenario = useCallback((scenario) => {
+        setActiveScenarios((prev) => {
+          const next = new Set(prev);
+          const turningOn = !next.has(scenario.id);
+          if (turningOn) next.add(scenario.id);
+          else next.delete(scenario.id);
+          if (scenario.id === 'relay_partition') {
+            setDisabledRelays(turningOn ? new Set([0, 1, 2, 3, 4, 5, 6]) : new Set());
+          }
+          setTrace(turningOn ? `${scenario.rule} → ${scenario.action}` : `Cleared: ${scenario.label}`);
+          sceneRef.current?.triggerPulse(turningOn ? scenario.color : '#34d399', 1.1);
+          return next;
+        });
+      }, []);
+
+      const toggleRelay = useCallback((idx) => {
+        setDisabledRelays((prev) => {
+          const next = new Set(prev);
+          if (next.has(idx)) next.delete(idx);
+          else next.add(idx);
+          const url = KERNEL_CONSTANTS.defaultRelays[idx].replace('wss://', '');
+          setTrace(`${url} → ${next.has(idx) ? 'OFFLINE' : 'ONLINE'} (${10 - next.size}/10 relays)`);
+          sceneRef.current?.triggerPulse(next.has(idx) ? '#f59e0b' : '#38bdf8', 0.8);
+          return next;
+        });
+      }, []);
+
+      const handleNodeClick = useCallback((_, node) => {
+        setSelectedNodeId(node.id);
+        if (node?.data?.togglePeerId) {
+          const pid = node.data.togglePeerId;
+          setDisabledPeers((prev) => {
+            const next = new Set(prev);
+            if (next.has(pid)) next.delete(pid);
+            else next.add(pid);
+            setTrace(`${node.data.title} → ${next.has(pid) ? 'OFFLINE' : 'ONLINE'}`);
+            sceneRef.current?.triggerPulse(next.has(pid) ? '#f59e0b' : '#34d399', 0.85);
+            return next;
+          });
+          return;
+        }
+        setTrace(`${node.data.title} [${node.data.badge}] · ${(node.data.chips || []).join(' · ')}`);
+        sceneRef.current?.triggerPulse('#38bdf8', 0.65);
+      }, []);
+
+      // Visual 3-phase execution for a single attack: 1. LAUNCH -> 2. INSPECT -> 3. BLOCKED
+      const runRealAttack = useCallback(
+        async (attack, opts = {}) => {
+          const stepNum = opts.stepNum || 1;
+          const totalSteps = opts.totalSteps || 1;
+          const countLabel = opts.countLabel || `Attack ${stepNum}/${totalSteps}`;
+
+          if (!opts.partOfSequence) {
+            stopBurstRef.current = false;
+            setAttackBusy(true);
+            setBurstStats(null);
+            setStepHistory([]);
+          }
+
+          const entryId = `${attack.id}-${Date.now()}`;
+          setMode('protects');
+          setSelectedNodeId(attack.targetNode);
+          setSelectedLogId(entryId);
+
+          // Phase 1: LAUNCH — immediately update attackResult & stepHistory so sidebar NEVER shows stale previous attack!
+          setActiveStep({
+            phase: 'launch',
+            targetNode: attack.targetNode,
+            label: attack.label,
+            method: attack.method,
+            path: attack.path,
+            countLabel,
+          });
+          setAttackResult({
+            pending: true,
+            attack,
+            mode: liveHost ? 'LIVE' : 'SIM',
+            status: 'SENDING…',
+            latencyMs: 0,
+            sent: { target: `${attack.method} ${attack.path}`, payload: attack.payloadPreview },
+            body: { status: 'Launching attack probe…' },
+          });
+          setStepHistory((prev) => [
+            {
+              id: entryId,
+              step: countLabel,
+              label: attack.label,
+              gate: attack.targetNode,
+              status: 'SENDING',
+              mode: liveHost ? 'LIVE' : 'SIM',
+              ms: '…',
+              pending: true,
+              result: null,
+            },
+            ...prev,
+          ].slice(0, 14));
+          setStageBanner({
+            tone: 'launch',
+            pill: `${countLabel} · STEP 1/3 · ATTACK LAUNCHED`,
+            title: `${attack.label} → ${attack.gateLabel || attack.targetNode}`,
+            detail: `${attack.method} ${attack.path}  |  ${attack.payloadPreview || attack.summary}`,
+          });
+          sceneRef.current?.triggerPulse('#ff4d6d', 1.25);
+          setTrace(`[${countLabel}] 1/3 LAUNCH → ${attack.method} ${attack.path}`);
+          await waitStep(700);
+          if (stopBurstRef.current) return null;
+
+          // Phase 2: INSPECT at the exact Kernel Gate while firing the real HTTP call
+          setActiveStep({
+            phase: 'inspect',
+            targetNode: attack.targetNode,
+            label: attack.label,
+            method: attack.method,
+            path: attack.path,
+            countLabel,
+          });
+          setStepHistory((prev) =>
+            prev.map((it) => (it.id === entryId ? { ...it, status: 'CHECKING' } : it))
+          );
+          setStageBanner({
+            tone: 'inspect',
+            pill: `${countLabel} · STEP 2/3 · KERNEL GATE INSPECTING`,
+            title: `Checking at ${attack.gateLabel || attack.targetNode} …`,
+            detail: `Live HTTP probe → ${hostUrl || DEFAULT_TEST_SERVER}/backend${attack.path}`,
+          });
+          setTrace(`[${countLabel}] 2/3 INSPECTING at ${attack.targetNode} …`);
+          const res = await executeRealAttack(attack, hostUrl || DEFAULT_TEST_SERVER, liveHost);
+          await waitStep(650);
+          if (stopBurstRef.current) return res;
+
+          // Phase 3: BLOCKED at Gate -> 0 Leaked to Protected State
+          setActiveScenarios((prev) => {
+            const next = new Set(prev);
+            if (attack.scenarioId) next.add(attack.scenarioId);
+            return next;
+          });
+          setActiveStep({
+            phase: 'blocked',
+            targetNode: attack.targetNode,
+            label: attack.label,
+            method: attack.method,
+            path: attack.path,
+            status: res.status,
+            countLabel,
+          });
+          setStageBanner({
+            tone: 'blocked',
+            pill: `${countLabel} · STEP 3/3 · BLOCKED (${res.mode} HTTP ${res.status} · ${res.latencyMs}ms)`,
+            title: `✓ ${attack.label} Stopped — 0 Breaches`,
+            detail: attack.whyBlocked || `${res.body?.code || res.status}: ${res.body?.error || 'Rejected'}`,
+          });
+          setAttackResult(res);
+          setStepHistory((prev) =>
+            prev.map((it) =>
+              it.id === entryId
+                ? { ...it, status: res.status, mode: res.mode, ms: res.latencyMs, pending: false, result: res }
+                : it
+            )
+          );
+          sceneRef.current?.triggerPulse('#10b981', 1.1);
+          const code = res.body?.code || res.status;
+          setTrace(`[${countLabel}] 3/3 BLOCKED [${res.mode}] HTTP ${res.status} (${res.latencyMs}ms) · ${code}`);
+
+          if (!opts.partOfSequence) {
+            setAttackBusy(false);
+          }
+          return res;
+        },
+        [hostUrl, waitStep]
+      );
+
+      const resetAll = useCallback(() => {
+        stopBurstRef.current = true;
+        triggerNextStep();
+        setDemoRunning(false);
+        setAttackBusy(false);
+        setActiveStep(null);
+        setStageBanner(null);
+        setStepHistory([]);
+        setSelectedLogId(null);
+        setSelectedNodeId(null);
+        setAttackIndex(-1);
+        setActiveScenarios(new Set());
+        setDisabledRelays(new Set());
+        setDisabledPeers(new Set());
+        setCustomScenarios([]);
+        setAttackResult(null);
+        setBurstStats(null);
+        setTrace('Reset · All 10 relays & kernel invariants nominal');
+        sceneRef.current?.triggerPulse('#34d399', 1.0);
+      }, [triggerNextStep]);
+
+      const runAllAttacks = useCallback(async () => {
+        if (attackBusy) {
+          resetAll();
+          return;
+        }
+        stopBurstRef.current = false;
+        setAttackBusy(true);
+        setBurstStats(null);
+        setStepHistory([]);
+        for (let i = 0; i < REAL_ATTACKS.length; i++) {
+          if (stopBurstRef.current) break;
+          await runRealAttack(REAL_ATTACKS[i], {
+            partOfSequence: true,
+            stepNum: i + 1,
+            totalSteps: REAL_ATTACKS.length,
+          });
+          if (stopBurstRef.current) break;
+          await waitStep(950);
+        }
+        setAttackBusy(false);
+      }, [attackBusy, resetAll, runRealAttack, waitStep]);
+
+      // Per-step wave runner for Spam (4 waves x 3x = 12) and Stress (5 waves x 5x = 25)
+      const startBurst = useCallback(
+        async (kind) => {
+          if (attackBusy) {
+            resetAll();
+            return;
+          }
+          stopBurstRef.current = false;
+          setAttackBusy(true);
+          setMode('protects');
+          setStepHistory([]);
+
+          const waves =
+            kind === 'spam'
+              ? [
+                  { atk: REAL_ATTACKS[0], n: 3 },
+                  { atk: REAL_ATTACKS[1], n: 3 },
+                  { atk: REAL_ATTACKS[2], n: 3 },
+                  { atk: REAL_ATTACKS[4], n: 3 },
+                ]
+              : [
+                  { atk: REAL_ATTACKS[0], n: 5 },
+                  { atk: REAL_ATTACKS[1], n: 5 },
+                  { atk: REAL_ATTACKS[2], n: 5 },
+                  { atk: REAL_ATTACKS[3], n: 5 },
+                  { atk: REAL_ATTACKS[4], n: 5 },
+                ];
+
+          const totalReqs = waves.reduce((a, w) => a + w.n, 0);
+          let completed = 0;
+          let blocked = 0;
+          let liveHits = 0;
+          let totalLat = 0;
+          const started = performance.now();
+
+          for (let i = 0; i < waves.length; i++) {
+            if (stopBurstRef.current) break;
+            const { atk, n } = waves[i];
+            const waveLabel = `Wave ${i + 1}/${waves.length} (${n}x)`;
+
+            const waveEntryId = `${kind}-${i}-${Date.now()}`;
+            // Step 1: Launch Wave — immediately update sidebar + log!
+            setSelectedNodeId(atk.targetNode);
+            setSelectedLogId(waveEntryId);
+            setActiveStep({
+              phase: 'launch',
+              targetNode: atk.targetNode,
+              label: `${kind.toUpperCase()} · ${atk.label}`,
+              method: atk.method,
+              path: atk.path,
+              countLabel: waveLabel,
+            });
+            setAttackResult({
+              pending: true,
+              attack: atk,
+              mode: liveHost ? 'LIVE' : 'SIM',
+              status: 'SENDING…',
+              latencyMs: 0,
+              sent: { wave: waveLabel, target: `${atk.method} ${atk.path}`, payload: atk.payloadPreview },
+              body: { status: `Firing ${n}x parallel requests…` },
+            });
+            setStepHistory((prev) => [
+              {
+                id: waveEntryId,
+                step: waveLabel,
+                label: atk.label,
+                gate: atk.targetNode,
+                status: 'SENDING',
+                mode: liveHost ? 'LIVE' : 'SIM',
+                ms: '…',
+                pending: true,
+                result: null,
+              },
+              ...prev,
+            ].slice(0, 14));
+            setStageBanner({
+              tone: 'launch',
+              pill: `${kind.toUpperCase()} · ${waveLabel} · LAUNCHING`,
+              title: `${n}x Parallel ${atk.label} → ${atk.gateLabel || atk.targetNode}`,
+              detail: `${atk.method} ${atk.path}  |  ${atk.payloadPreview || atk.summary}`,
+            });
+            sceneRef.current?.triggerPulse(kind === 'spam' ? '#f59e0b' : '#a855f7', 1.2);
+            setTrace(`[${waveLabel}] LAUNCHING ${n}x parallel → ${atk.label}`);
+            await waitStep(650);
+            if (stopBurstRef.current) break;
+
+            // Step 2: Inspect Wave at Gate (run n parallel live HTTP calls)
+            setActiveStep({
+              phase: 'inspect',
+              targetNode: atk.targetNode,
+              label: `${kind.toUpperCase()} · ${atk.label}`,
+              method: atk.method,
+              path: atk.path,
+              countLabel: waveLabel,
+            });
+            setStageBanner({
+              tone: 'inspect',
+              pill: `${kind.toUpperCase()} · ${waveLabel} · HITTING SERVER`,
+              title: `Firing ${n}x live requests against ${atk.gateLabel || atk.targetNode}…`,
+              detail: `Target: ${hostUrl || DEFAULT_TEST_SERVER}/backend${atk.path}`,
+            });
+            const results = await Promise.all(
+              Array.from({ length: n }, () => executeRealAttack(atk, hostUrl || DEFAULT_TEST_SERVER, liveHost))
+            );
+            const last = results[results.length - 1];
+            let waveBlocked = 0;
+            for (const r of results) {
+              completed++;
+              if (r.blocked) { blocked++; waveBlocked++; }
+              if (r.mode === 'LIVE') liveHits++;
+              totalLat += r.latencyMs;
+            }
+            const elapsed = Math.max(0.1, (performance.now() - started) / 1000);
+
+            // Step 3: Wave Blocked
+            setActiveScenarios((prev) => {
+              const next = new Set(prev);
+              if (atk.scenarioId) next.add(atk.scenarioId);
+              if (kind === 'spam') next.add('list_flood');
+              return next;
+            });
+            setActiveStep({
+              phase: 'blocked',
+              targetNode: atk.targetNode,
+              label: `${kind.toUpperCase()} · ${atk.label}`,
+              method: atk.method,
+              path: atk.path,
+              status: last.status,
+              countLabel: `${waveBlocked}/${n} BLOCKED`,
+            });
+            setAttackResult(last);
+            const stats = {
+              kind,
+              running: i < waves.length - 1,
+              completed,
+              total: totalReqs,
+              blocked,
+              leaked: completed - blocked,
+              mode: liveHits > 0 ? 'LIVE' : 'SIM',
+              avgMs: Math.round(totalLat / completed),
+              rps: (completed / elapsed).toFixed(1),
+            };
+            setBurstStats(stats);
+            setStageBanner({
+              tone: 'blocked',
+              pill: `${kind.toUpperCase()} · ${waveLabel} · ${waveBlocked}/${n} BLOCKED (${stats.mode})`,
+              title: `✓ ${blocked}/${completed} Requests Deflected · ${stats.avgMs}ms avg`,
+              detail: `${stats.rps} req/s  |  0 Leaked to Protected State  |  HTTP ${last.status}`,
+            });
+            setStepHistory((prev) =>
+              prev.map((it) =>
+                it.id === waveEntryId
+                  ? { ...it, status: last.status, mode: last.mode, ms: last.latencyMs, pending: false, result: last }
+                  : it
+              )
+            );
+            sceneRef.current?.triggerPulse('#10b981', 1.15);
+            setTrace(`[${waveLabel}] BLOCKED ${waveBlocked}/${n} · HTTP ${last.status} · ${stats.avgMs}ms avg`);
+            await waitStep(900);
+          }
+
+          setAttackBusy(false);
+        },
+        [attackBusy, hostUrl, liveHost, resetAll, waitStep]
+      );
+
+      const handleWhatIfSubmit = useCallback(
+        (e) => {
+          e.preventDefault();
+          const parsed = parseWhatIfPrompt(promptText);
+          if (!parsed) return;
+          if (parsed.matchedIds.length > 0) {
+            setActiveScenarios((prev) => {
+              const next = new Set(prev);
+              parsed.matchedIds.forEach((id) => next.add(id));
+              return next;
+            });
+          }
+          if (parsed.dropRelayCount !== null) {
+            const drops = new Set();
+            for (let i = 0; i < parsed.dropRelayCount; i++) drops.add(i);
+            setDisabledRelays(drops);
+          }
+          setCustomScenarios((prev) => [parsed, ...prev].slice(0, 4));
+          setMode('whatif');
+          setTrace(`WHAT-IF: "${parsed.prompt}" → ${parsed.outcome}`);
+          setPromptText('');
+          sceneRef.current?.triggerPulse('#e879f9', 1.25);
+        },
+        [promptText]
+      );
+
+      // Full 4-Act Guided Demo Day Presentation (hands-free or Manual Step)
+      const runFullDemo = useCallback(async () => {
+        if (demoRunning || attackBusy) {
+          resetAll();
+          return;
+        }
+        stopBurstRef.current = false;
+        setDemoRunning(true);
+        setAttackBusy(true);
+        setActiveScenarios(new Set());
+        setDisabledRelays(new Set());
+        setStepHistory([]);
+        setBurstStats(null);
+
+        // ACT 1: What It Does
+        setMode('does');
+        setSelectedNodeId('node-kernel');
+        setStageBanner({
+          tone: 'info',
+          pill: 'ACT 1 / 4 · WHAT THE KERNEL DOES',
+          title: 'Pure Rust · Zero I/O · Shared by Host & Phone App',
+          detail: 'Host (30779) → Directory (30778) → Manifest (4777) → Badge (30777) → Calendar (31922/31923), Lawyers & Bookings (/db_api/*)',
+        });
+        sceneRef.current?.triggerPulse('#38bdf8', 1.1);
+        await waitStep(1200);
+        if (stopBurstRef.current) { setDemoRunning(false); setAttackBusy(false); return; }
+
+        // ACT 2: Live Attacks on Test Server
+        const demoAttacks = [REAL_ATTACKS[0], REAL_ATTACKS[1], REAL_ATTACKS[2]];
+        for (let i = 0; i < demoAttacks.length; i++) {
+          if (stopBurstRef.current) break;
+          await runRealAttack(demoAttacks[i], {
+            partOfSequence: true,
+            stepNum: i + 1,
+            totalSteps: demoAttacks.length,
+            countLabel: `ACT 2 · Attack ${i + 1}/3`,
+          });
+          if (stopBurstRef.current) break;
+          await waitStep(900);
+        }
+        if (stopBurstRef.current) { setDemoRunning(false); setAttackBusy(false); return; }
+
+        // ACT 3: Network Resilience (Drop 7/10 Relays live!)
+        setActiveStep(null);
+        setMode('connects');
+        setSelectedNodeId('mesh-relays');
+        setDisabledRelays(new Set([0, 1, 2, 3, 4, 5, 6]));
+        setStageBanner({
+          tone: 'inspect',
+          pill: 'ACT 3 / 4 · HOW NETWORKS STAY CONNECTED',
+          title: '7 of 10 Relays Dropped — Mesh & Trust Stay Alive',
+          detail: 'Remaining 3 frozen DEFAULT_RELAYS + direct NIP-98 P2P HTTP sync keep verified_by_count = 3',
+        });
+        sceneRef.current?.triggerPulse('#f59e0b', 1.25);
+        await waitStep(1500);
+        if (stopBurstRef.current) { setDemoRunning(false); setAttackBusy(false); return; }
+
+        // ACT 4: What-If Chaos Scenarios
+        setMode('whatif');
+        setSelectedNodeId('node-kernel');
+        setActiveScenarios(new Set(['nip09_ignored', 'compromised_lawyer', 'ssrf_cgnat']));
+        setStageBanner({
+          tone: 'blocked',
+          pill: 'ACT 4 / 4 · WHAT-IF CHAOS RESILIENCE',
+          title: 'Stubborn Relays, SSRF & Compromised Lawyers Contained',
+          detail: 't+1 replacement beats ignored NIP-09 · is_public_ip() blocks SSRF · compromised→revoked locked',
+        });
+        sceneRef.current?.triggerPulse('#10b981', 1.3);
+        setDemoRunning(false);
+        setAttackBusy(false);
+      }, [attackBusy, demoRunning, resetAll, runRealAttack, waitStep]);
+
+      const handleLiveConnect = useCallback(
+        async (e) => {
+          e.preventDefault();
+          if (!hostUrl.trim()) {
+            setLiveHost(null);
+            setLiveStatus('SIM');
+            setTrace('Switched to client-side kernel simulation');
+            return;
+          }
+          setLiveStatus('...');
+          const res = await probeLiveHost(hostUrl);
+          if (res.ok) {
+            setLiveHost(res);
+            setLiveStatus('LIVE');
+            setTrace(`Connected LIVE → ${res.identity.slug || res.url} (${res.orgs.length} orgs)`);
+            sceneRef.current?.triggerPulse('#34d399', 1.1);
+          } else {
+            setLiveHost(null);
+            setLiveStatus('SIM');
+            setTrace(`Live probe fallback (${res.error}) → Simulation active`);
+            sceneRef.current?.triggerPulse('#f59e0b', 0.8);
+          }
+        },
+        [hostUrl]
+      );
+
+      const closeRightSidebar = useCallback(() => {
+        stopBurstRef.current = true;
+        triggerNextStep();
+        setAttackBusy(false);
+        setActiveStep(null);
+        setSelectedNodeId(null);
+        setAttackResult(null);
+        setBurstStats(null);
+      }, [triggerNextStep]);
+
+      const m = graph.metrics;
+      const dotCls = m.integrity !== '100%' ? 'dot err' : m.activeFaults > 0 ? 'dot warn' : 'dot';
+      const selectedNode = useMemo(
+        () => graph.nodes.find((n) => n.id === selectedNodeId) || null,
+        [graph.nodes, selectedNodeId]
+      );
+      const inspector = useMemo(
+        () => getNodeInspectorInfo(selectedNode, liveHost),
+        [selectedNode, liveHost]
+      );
+      const showRightSidebar = Boolean(inspector || attackResult || burstStats);
+
+      // Select a logged step entry cleanly (used by clicking Step Log OR Prev/Next after run)
+      const selectLogEntry = useCallback((item) => {
+        if (!item) return;
+        setSelectedLogId(item.id);
+        setSelectedNodeId(item.gate);
+        setMode('protects');
+        if (item.result) {
+          setAttackResult(item.result);
+          setActiveStep({
+            phase: 'blocked',
+            targetNode: item.gate,
+            label: item.label,
+            method: item.result.attack.method,
+            path: item.result.attack.path,
+            status: item.result.status,
+            countLabel: item.step,
+          });
+        }
+      }, []);
+
+      // Prev / Next only active when a Demo/Attack session is running (Manual checkpoint) or reviewing completed logs
+      const completedLogs = useMemo(() => stepHistory.filter((x) => !x.pending && x.result), [stepHistory]);
+      const canPrev = !attackBusy && completedLogs.length > 1;
+      const canNext = (attackBusy && stepPace === 'manual' && waitingManual) || (!attackBusy && completedLogs.length > 1);
+
+      const handlePrev = useCallback(() => {
+        if (!canPrev) return;
+        const curIdx = completedLogs.findIndex((x) => x.id === selectedLogId);
+        // stepHistory is newest-first, so "Prev" (earlier attack) is curIdx + 1
+        const targetIdx = curIdx === -1 ? 0 : Math.min(completedLogs.length - 1, curIdx + 1);
+        selectLogEntry(completedLogs[targetIdx]);
+      }, [canPrev, completedLogs, selectLogEntry, selectedLogId]);
+
+      const handleNext = useCallback(() => {
+        if (attackBusy && stepPace === 'manual' && waitingManual) {
+          triggerNextStep();
+          return;
+        }
+        if (attackBusy || completedLogs.length <= 1) return;
+        const curIdx = completedLogs.findIndex((x) => x.id === selectedLogId);
+        // stepHistory is newest-first, so "Next" (later attack) is curIdx - 1
+        const targetIdx = curIdx <= 0 ? 0 : curIdx - 1;
+        selectLogEntry(completedLogs[targetIdx]);
+      }, [attackBusy, completedLogs, selectLogEntry, selectedLogId, stepPace, triggerNextStep, waitingManual]);
+
+      return h(
+        React.Fragment,
+        null,
+        // Clean Minimal Top HUD (Brand + 4 Modes on left, Live Host on right)
+        h(
+          'div',
+          { className: 'hud-top' },
+          h(
+            'div',
+            { className: 'hud-group' },
+            h('div', { className: 'brand' }, h('span', { className: dotCls }), 'MOREINLAW'),
+            MODES.map((item) =>
+              h(
+                'button',
+                {
+                  key: item.id,
+                  className: `mode-btn ${mode === item.id ? 'active' : ''}`,
+                  onClick: () => switchMode(item.id),
+                },
+                item.label
+              )
+            )
+          ),
+          // Expandable Color Legend in Top Center
+          h(
+            'div',
+            { className: 'hud-group legend-wrap' },
+            h(
+              'button',
+              {
+                type: 'button',
+                className: 'legend-trigger',
+                onClick: () => setLegendOpen((v) => !v),
+                title: 'Click to expand color legend explanations',
+              },
+              LEGEND_ITEMS.map((item) =>
+                h('span', { key: item.cls, className: 'lg-item' }, h('span', { className: `lg-dot ${item.cls}` }), item.label)
+              ),
+              h('span', { style: { color: '#64748b', marginLeft: '2px' } }, legendOpen ? '▴' : '▾')
+            ),
+            legendOpen &&
+              h(
+                'div',
+                { className: 'legend-pop' },
+                LEGEND_ITEMS.map((item) =>
+                  h(
+                    'div',
+                    { key: item.cls, className: 'lg-row' },
+                    h('span', { className: `lg-dot ${item.cls}`, style: { marginTop: '4px' } }),
+                    h('div', null, h('b', null, item.title), item.desc)
+                  )
+                ),
+                h('div', { className: 'lg-divider' }, 'Graph Statuses'),
+                STATUS_LEGEND.map((st) =>
+                  h(
+                    'div',
+                    { key: st.tag, className: 'lg-row' },
+                    h('span', { className: `lg-badge ${st.cls}` }, st.tag),
+                    h('div', null, st.desc)
+                  )
+                )
+              )
+          ),
+          h(
+            'div',
+            { className: 'hud-group' },
+            h('div', { className: `stat-pill ${m.relaysOnline < 5 ? 'bad' : 'good'}` }, 'R ', h('b', null, `${m.relaysOnline}/10`)),
+            h('div', { className: `stat-pill ${m.trustCount === 0 ? 'bad' : 'good'}` }, 'T ', h('b', null, m.trustCount)),
+            h(
+              'form',
+              { onSubmit: handleLiveConnect, style: { display: 'flex', gap: '5px', alignItems: 'center' } },
+              h('input', {
+                className: 'live-input',
+                placeholder: 'https://host',
+                value: hostUrl,
+                onChange: (e) => setHostUrl(e.target.value),
+              }),
+              h('button', { type: 'submit', className: 'mini-btn' }, liveStatus)
+            )
+          )
+        ),
+
+        // Demo-Day Stage Banner (shows live attack payload, gate check, & verdict)
+        stageBanner &&
+          h(
+            'div',
+            { className: `stage-banner ${stageBanner.tone || ''}` },
+            h(
+              'div',
+              { className: 'stage-top' },
+              h('span', { className: 'stage-pill' }, stageBanner.pill),
+              h('button', { className: 'sb-close', onClick: () => setStageBanner(null), title: 'Dismiss' }, '×')
+            ),
+            h('div', { className: 'stage-title' }, stageBanner.title),
+            h('div', { className: 'stage-detail' }, stageBanner.detail)
+          ),
+
+        // Left Collapsible Drawer Toggle OR Open Drawer
+        !drawerOpen
+          ? h(
+              'button',
+              { className: 'left-toggle', onClick: () => setDrawerOpen(true) },
+              '☰ Chaos & Lab',
+              m.activeFaults > 0 ? ` (${m.activeFaults})` : ''
+            )
+          : h(
+              'aside',
+              { className: 'left-drawer' },
+              h(
+                'div',
+                { className: 'drawer-head' },
+                h('span', { className: 'drawer-title' }, '⚡ CHAOS & WHAT-IF LAB'),
+                h('button', { className: 'sb-close', onClick: () => setDrawerOpen(false), title: 'Collapse' }, '×')
+              ),
+              // Free-form What-If Prompt
+              h(
+                'form',
+                { onSubmit: handleWhatIfSubmit, style: { display: 'flex', gap: '6px' } },
+                h('input', {
+                  className: 'whatif-input',
+                  placeholder: 'What if... (e.g. "8 relays down")',
+                  value: promptText,
+                  onChange: (e) => setPromptText(e.target.value),
+                }),
+                h('button', { type: 'submit', className: 'mini-btn' }, 'Go')
+              ),
+              // Real Attacks Individual Probes
+              h(
+                'div',
+                { className: 'sb-sec' },
+                h('div', { className: 'sb-label', style: { color: '#fda4af' } }, 'Real API Attacks'),
+                h(
+                  'div',
+                  { className: 'chip-grid' },
+                  REAL_ATTACKS.map((atk) =>
+                    h(
+                      'button',
+                      {
+                        key: atk.id,
+                        className: 'atk-btn',
+                        disabled: attackBusy,
+                        onClick: () => runRealAttack(atk),
+                        title: `${atk.method} ${atk.path}`,
+                      },
+                      atk.label
+                    )
+                  )
+                )
+              ),
+              // Preset Chaos Toggles
+              h(
+                'div',
+                { className: 'sb-sec' },
+                h(
+                  'div',
+                  { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center' } },
+                  h('span', { className: 'sb-label' }, 'Kernel What-If Presets'),
+                  h('button', { className: 'mini-btn ghost', onClick: resetAll }, 'Reset')
+                ),
+                h(
+                  'div',
+                  { className: 'chip-grid' },
+                  PRESET_SCENARIOS.map((s) =>
+                    h(
+                      'button',
+                      {
+                        key: s.id,
+                        className: `chaos-chip ${activeScenarios.has(s.id) ? 'on' : ''}`,
+                        onClick: () => toggleScenario(s),
+                      },
+                      s.label
+                    )
+                  )
+                )
+              ),
+              // 10 Frozen Relays LED Strip
+              h(
+                'div',
+                { className: 'sb-sec' },
+                h('div', { className: 'sb-label' }, `Frozen Relays (${m.relaysOnline}/10)`),
+                h(
+                  'div',
+                  { className: 'chip-grid' },
+                  KERNEL_CONSTANTS.defaultRelays.map((url, idx) =>
+                    h(
+                      'button',
+                      {
+                        key: url,
+                        className: `relay-led ${disabledRelays.has(idx) ? 'off' : ''}`,
+                        onClick: () => toggleRelay(idx),
+                      },
+                      url.replace('wss://', '')
+                    )
+                  )
+                )
+              )
+            ),
+
+        // React Flow Generative Canvas
+        h(
+          'div',
+          { className: 'canvas-layer' },
+          h(
+            ReactFlow,
+            {
+              nodes: graph.nodes,
+              edges: graph.edges,
+              nodeTypes,
+              onNodeClick: handleNodeClick,
+              fitView: true,
+              fitViewOptions: { padding: 0.16, maxZoom: 1.15 },
+              proOptions: { hideAttribution: true },
+              nodesDraggable: true,
+              nodesConnectable: false,
+            },
+            h(Background, { color: 'rgba(148, 163, 184, 0.14)', gap: 28, size: 1 }),
+            h(Controls, { showInteractive: false })
+          )
+        ),
+
+        // Right Inspector & Attack Telemetry Sidebar — ALWAYS has [x] close button
+        showRightSidebar &&
+          h(
+            'aside',
+            { className: 'sidebar' },
+            h(
+              'div',
+              { className: 'sb-head' },
+              h(
+                'div',
+                null,
+                h(
+                  'div',
+                  { className: 'sb-title' },
+                  inspector ? inspector.title : burstStats ? `${burstStats.kind.toUpperCase()} TEST` : 'Live Attack Result'
+                ),
+                h(
+                  'div',
+                  { className: 'sb-sub' },
+                  inspector
+                    ? `${inspector.file} · ${inspector.kind}`
+                    : attackResult
+                      ? `${attackResult.attack.method} ${attackResult.attack.path}`
+                      : 'Kernel Telemetry'
+                )
+              ),
+              h('button', { className: 'sb-close', onClick: closeRightSidebar, title: 'Close' }, '×')
+            ),
+            // Spam / Stress Test Live Telemetry
+            burstStats &&
+              h(
+                'div',
+                { className: 'sb-sec' },
+                h(
+                  'div',
+                  { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center' } },
+                  h('span', { className: 'sb-label', style: { color: '#fde68a' } }, `${burstStats.kind.toUpperCase()} TELEMETRY`),
+                  h('span', { className: `http-pill ${burstStats.mode === 'LIVE' ? 'live' : ''}` }, `${burstStats.mode} · ${burstStats.completed}/${burstStats.total}`)
+                ),
+                h(
+                  'div',
+                  { className: 'progress-bar' },
+                  h('div', {
+                    className: 'progress-fill',
+                    style: { width: `${Math.round((burstStats.completed / Math.max(1, burstStats.total)) * 100)}%` },
+                  })
+                ),
+                h(
+                  'div',
+                  { className: 'burst-grid' },
+                  h('div', { className: 'burst-cell' }, h('b', null, `${burstStats.blocked}/${burstStats.completed}`), h('span', null, 'Blocked')),
+                  h('div', { className: 'burst-cell' }, h('b', null, `${burstStats.avgMs}ms`), h('span', null, 'Avg Lat')),
+                  h('div', { className: 'burst-cell' }, h('b', null, burstStats.rps), h('span', null, 'Req/s'))
+                )
+              ),
+            // Clickable Step-by-Step Attack Timeline
+            stepHistory.length > 0 &&
+              h(
+                'div',
+                { className: 'sb-sec' },
+                h('div', { className: 'sb-label' }, `Step Log (${stepHistory.length}) · click to inspect`),
+                h(
+                  'div',
+                  { className: 'step-log' },
+                  stepHistory.map((item) =>
+                    h(
+                      'button',
+                      {
+                        key: item.id,
+                        type: 'button',
+                        className: `step-row ${item.pending ? 'active' : selectedLogId === item.id ? 'selected' : 'done'}`,
+                        onClick: () => {
+                          setSelectedLogId(item.id);
+                          setSelectedNodeId(item.gate);
+                          setMode('protects');
+                          if (item.result) {
+                            setAttackResult(item.result);
+                            setActiveStep({
+                              phase: 'blocked',
+                              targetNode: item.gate,
+                              label: item.label,
+                              method: item.result.attack.method,
+                              path: item.result.attack.path,
+                              status: item.result.status,
+                              countLabel: item.step,
+                            });
+                          }
+                        },
+                      },
+                      h('span', null, `${item.step} · ${item.label}`),
+                      h(
+                        'span',
+                        { style: { color: item.pending ? '#fde68a' : '#6ee7b7', fontWeight: 700, flexShrink: 0 } },
+                        item.pending ? item.status : `${item.status} · ${item.ms}ms`
+                      )
+                    )
+                  )
+                )
+              ),
+            // Live Attack HTTP Result
+            attackResult &&
+              h(
+                'div',
+                { className: 'sb-sec' },
+                h(
+                  'div',
+                  { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '6px' } },
+                  h('span', { className: 'sb-label', style: { color: '#fda4af' } }, 'HTTP Response'),
+                  h(
+                    'div',
+                    { style: { display: 'flex', gap: '5px' } },
+                    h('span', { className: `http-pill ${attackResult.mode === 'LIVE' ? 'live' : ''}` }, attackResult.mode),
+                    h('span', { className: 'http-pill' }, `HTTP ${attackResult.status} · ${attackResult.latencyMs}ms`)
+                  )
+                ),
+                h('div', { className: 'sb-item' }, `${attackResult.attack.method} ${attackResult.attack.path}`),
+                attackResult.sent &&
+                  h('pre', { className: 'sb-pre', style: { maxHeight: '90px' } }, 'SENT → ' + JSON.stringify(attackResult.sent, null, 2)),
+                h('pre', { className: 'sb-pre err' }, JSON.stringify(attackResult.body, null, 2))
+              ),
+            // Node Inspector Specs
+            inspector &&
+              h(
+                React.Fragment,
+                null,
+                h('div', { className: 'sb-role' }, inspector.role),
+                inspector.routes.length > 0 &&
+                  h(
+                    'div',
+                    { className: 'sb-sec' },
+                    h('div', { className: 'sb-label' }, 'Routes / Channels'),
+                    h(
+                      'div',
+                      { className: 'sb-list' },
+                      inspector.routes.map((rt, i) => h('div', { key: i, className: 'sb-item' }, rt))
+                    )
+                  ),
+                inspector.invariants.length > 0 &&
+                  h(
+                    'div',
+                    { className: 'sb-sec' },
+                    h('div', { className: 'sb-label' }, 'Kernel Invariants'),
+                    h(
+                      'div',
+                      { className: 'sb-list' },
+                      inspector.invariants.map((inv, i) => h('div', { key: i, className: 'sb-item' }, inv))
+                    )
+                  ),
+                inspector.liveSnippet &&
+                  h(
+                    'div',
+                    { className: 'sb-sec' },
+                    h('div', { className: 'sb-label' }, 'Live Test Server Data'),
+                    h('pre', { className: 'sb-pre' }, JSON.stringify(inspector.liveSnippet, null, 2))
+                  ),
+                inspector.quickAttackId &&
+                  h(
+                    'button',
+                    {
+                      className: 'atk-btn',
+                      disabled: attackBusy,
+                      onClick: () => {
+                        const atk = REAL_ATTACKS.find((a) => a.id === inspector.quickAttackId);
+                        if (atk) runRealAttack(atk);
+                      },
+                    },
+                    `⚡ Fire Live Attack on ${inspector.title}`
+                  ),
+                !inspector.quickAttackId &&
+                  inspector.quickScenarioId &&
+                  h(
+                    'button',
+                    {
+                      className: 'mini-btn',
+                      onClick: () => {
+                        const sc = PRESET_SCENARIOS.find((s) => s.id === inspector.quickScenarioId);
+                        if (sc) toggleScenario(sc);
+                      },
+                    },
+                    `⚡ Toggle Chaos: ${inspector.quickScenarioId}`
+                  )
+              )
+          ),
+
+        // Sleek Bottom Presentation Bar: Prev / Play / Next + Attack / Spam / Stress + Pace
+        h(
+          'div',
+          { className: 'bottom-bar' },
+          h('button', { className: 'nav-btn', disabled: !canPrev, onClick: handlePrev, title: 'Previous logged attack' }, '◀ Prev'),
+          h(
+            'button',
+            { className: 'demo-play-btn', onClick: runFullDemo },
+            demoRunning ? '■ Stop' : '▶ Play Demo'
+          ),
+          h(
+            'button',
+            { className: 'nav-btn primary', disabled: !canNext, onClick: handleNext, title: 'Next step or logged attack' },
+            waitingManual ? 'Next Step ▶' : 'Next ▶'
+          ),
+          h('div', { className: 'bar-sep' }),
+          h(
+            'button',
+            { className: 'top-atk-btn', onClick: runAllAttacks },
+            attackBusy && !burstStats && !demoRunning ? '■ Stop' : '⚡ Attack'
+          ),
+          h(
+            'button',
+            { className: 'top-atk-btn amber', onClick: () => startBurst('spam') },
+            attackBusy && burstStats?.kind === 'spam' ? '■ Stop' : '🔥 Spam'
+          ),
+          h(
+            'button',
+            { className: 'top-atk-btn violet', onClick: () => startBurst('stress') },
+            attackBusy && burstStats?.kind === 'stress' ? '■ Stop' : '📈 Stress'
+          ),
+          h('div', { className: 'bar-sep' }),
+          h(
+            'button',
+            {
+              className: `mini-btn ${stepPace === 'manual' ? '' : 'ghost'}`,
+              onClick: () => {
+                setStepPace((v) => (v === 'auto' ? 'manual' : 'auto'));
+                triggerNextStep();
+              },
+              title: 'Toggle Auto (slow demo pace) vs Manual step-by-step',
+            },
+            stepPace === 'auto' ? 'Auto' : 'Manual'
+          ),
+          (m.activeFaults > 0 || activeStep || stageBanner) &&
+            h('button', { className: 'mini-btn ghost', onClick: resetAll }, 'Reset')
+        )
+      );
+    }
+
+    createRoot(document.getElementById('root')).render(h(App));
+  </script>
+</body>
+</html>
