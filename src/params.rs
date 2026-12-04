@@ -19,6 +19,10 @@ pub const ROSTER_KIND: u16 = 30000;
 pub const NIP98_KIND: u64 = 27235;
 /// Lawyer-verification manifest signed in the phone app.
 pub const MANIFEST_KIND: u64 = 4777;
+/// NIP-52 date-based calendar event (whole-day unavailable block).
+pub const CALENDAR_DATE_KIND: u16 = 31922;
+/// NIP-52 time-based calendar event (timed unavailable/busy block).
+pub const CALENDAR_TIME_KIND: u16 = 31923;
 
 pub const SCHEMA_VERSION: &str = "1";
 /// Hashtag every registration and org set carries so relays can be queried for MoreInLaw only.
@@ -78,6 +82,7 @@ mod tests {
             (30777, 30778, 30779, 30000)
         );
         assert_eq!((LIST_KIND, NIP98_KIND, MANIFEST_KIND), (30003, 27235, 4777));
+        assert_eq!((CALENDAR_DATE_KIND, CALENDAR_TIME_KIND), (31922, 31923));
         assert_eq!((SCHEMA_VERSION, DISCOVERY_TAG), ("1", "moreinlaw"));
         assert_eq!(ORGS_SET_D, "moreinlaw-organizations");
         assert_eq!(VERIFIED_SET_D, "moreinlaw-verified-orgs");
