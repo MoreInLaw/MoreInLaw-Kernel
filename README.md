@@ -70,6 +70,11 @@ To add a vector for a new schema version:
 cargo run --example gen_vectors -- <name> > tests/vectors/<name>.json
 ```
 
+## Visualizer
+
+This branch carries a browser visualizer of the kernel flows. See
+[visualizer/README.md](visualizer/README.md) to run it (`python3 visualizer/serve.py`).
+
 ## Changing the kernel
 
 A change that alters what is accepted or produced is a protocol change, not a refactor:

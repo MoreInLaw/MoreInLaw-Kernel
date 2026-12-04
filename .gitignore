@@ -2,3 +2,4 @@
 # Kept locally by the maintainers, not published.
 /tests/
 /examples/
+__pycache__/
