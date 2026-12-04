@@ -28,6 +28,26 @@ pub mod paths {
     pub const ACCOUNT_BADGE: &str = "/api/account/badge";
     pub const HOST_ORGANIZATIONS: &str = "/api/host_organizations";
     pub const HOST_BRANDING: &str = "/api/host_branding";
+    /// Public directory of approved lawyers (`GET`, optional query filters or paging).
+    pub const LAWYERS_LIST: &str = "/db_api/lawyers";
+    /// Public practice-area vocabulary (`GET`).
+    pub const PRACTICE_AREAS: &str = "/db_api/practice_areas";
+    /// Lawyer availability: `GET /{lawyer_id}` (public) or `GET` (authenticated lawyer's own).
+    pub const LAWYER_UNAVAILABLE_SLOTS: &str = "/db_api/lawyer_unavailable_slots";
+    /// Create a paid or pro-bono booking (`POST`, authenticated).
+    pub const BOOKING_ADD: &str = "/db_api/add_booked_slot";
+    /// Hold a time slot while payment completes (`POST`, authenticated).
+    pub const BOOKING_RESERVE: &str = "/db_api/reserve_slot";
+    /// Release an unpaid slot hold (`POST`, authenticated).
+    pub const BOOKING_RELEASE: &str = "/db_api/release_slot";
+    /// Signed-in client's own bookings across all lawyers (`GET`, authenticated).
+    pub const BOOKING_CLIENT_LIST: &str = "/db_api/my_client_bookings";
+    /// Signed-in lawyer's own bookings (`GET`, authenticated).
+    pub const BOOKING_LAWYER_LIST: &str = "/db_api/lawyer_bookings";
+    /// Signed-in client's bookings with one lawyer: `GET /{lawyer_id}` (authenticated).
+    pub const BOOKING_CLIENT_FOR_LAWYER: &str = "/db_api/get_my_bookings";
+    /// Portal deep-link prefix for booking a lawyer in the web portal: `{portal_url}/book/{lawyer_id}`.
+    pub const BOOKING_PORTAL_PREFIX: &str = "/book";
 }
 
 /// Sign-in: the app fetches a challenge, signs it as a Nostr event and posts it back.
@@ -513,6 +533,279 @@ pub mod account {
     }
 }
 
+/// Calendar availability read by both the Host website and the phone app.
+pub mod calendar {
+    use serde::{Deserialize, Serialize};
+
+    /// Wrapper for a lawyer's Nostr public key in availability responses.
+    #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+    pub struct LawyerNpub {
+        pub npub: String,
+    }
+
+    /// One busy, booked, or held time slot returned by
+    /// `GET /db_api/lawyer_unavailable_slots/{lawyer_id}` and `GET /db_api/lawyer_unavailable_slots`.
+    #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+    pub struct BusySlot {
+        pub id: i64,
+        pub lawyer_id: i64,
+        #[serde(default)]
+        pub client_id: Option<i64>,
+        /// RFC 3339 start timestamp.
+        pub start_time: String,
+        /// RFC 3339 end timestamp.
+        pub end_time: String,
+        /// `"unavailable"`, `"booked"`, or `"pending"`.
+        pub status: String,
+        #[serde(default)]
+        pub reason: Option<String>,
+        #[serde(default)]
+        pub attorney_confirmed: bool,
+        #[serde(default)]
+        pub event_type: Option<String>,
+        #[serde(default)]
+        pub title: Option<String>,
+        #[serde(default)]
+        pub description: Option<String>,
+    }
+
+    /// `GET /db_api/lawyer_unavailable_slots/{lawyer_id}`: public availability for one lawyer.
+    #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+    pub struct LawyerAvailabilityResponse {
+        pub npub: LawyerNpub,
+        pub slots: Vec<BusySlot>,
+    }
+}
+
+/// Booking requests, slot holds, and portal booking redirects shared by the phone app and website.
+pub mod bookings {
+    use serde::{Deserialize, Serialize};
+
+    use crate::api::paths::BOOKING_PORTAL_PREFIX;
+    use crate::registration::check_https_url;
+
+    pub const PAYMENT_METHOD_LIGHTNING: &str = "lightning";
+    pub const PAYMENT_METHOD_ONCHAIN: &str = "onchain";
+
+    /// `POST /db_api/reserve_slot`: short-lived hold while payment settles.
+    #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+    pub struct ReserveSlotRequest {
+        pub lawyer_id: i64,
+        /// RFC 3339 start timestamp.
+        pub start_time: String,
+        /// RFC 3339 end timestamp.
+        pub end_time: String,
+        /// `"lightning"` or `"onchain"`.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        pub payment_method: Option<String>,
+    }
+
+    /// `POST /db_api/release_slot`: releases an unpaid hold.
+    #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+    pub struct ReleaseSlotRequest {
+        pub lawyer_id: i64,
+        /// RFC 3339 start timestamp.
+        pub start_time: String,
+        /// RFC 3339 end timestamp.
+        pub end_time: String,
+    }
+
+    /// `POST /db_api/add_booked_slot`: commits a paid or pro-bono consultation booking.
+    #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+    pub struct BookingRequest {
+        /// RFC 3339 start timestamp.
+        pub start_time: String,
+        /// RFC 3339 end timestamp.
+        pub end_time: String,
+        pub lawyer_id: i64,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        pub payment_tier: Option<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        pub lightning_payment_hash: Option<String>,
+        /// Always refused when set: screenshot proof was retired in favour of server-verified payment.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        pub payment_proof_key: Option<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        pub payment_method: Option<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        pub invoice_id: Option<i64>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        pub onchain_payment_id: Option<i64>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        pub probono_code: Option<String>,
+    }
+
+    /// One consultation returned by `/db_api/my_client_bookings`, `/db_api/lawyer_bookings`,
+    /// or `/db_api/get_my_bookings/{lawyer_id}`.
+    #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+    pub struct BookingSummary {
+        pub id: i64,
+        #[serde(default)]
+        pub lawyer_id: Option<i64>,
+        #[serde(default)]
+        pub lawyer_npub: Option<String>,
+        #[serde(default)]
+        pub client_npub: Option<String>,
+        pub start_time: String,
+        pub end_time: String,
+        #[serde(default)]
+        pub status: String,
+        #[serde(default)]
+        pub reason: Option<String>,
+        #[serde(default)]
+        pub attorney_confirmed: Option<bool>,
+    }
+
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub enum BookingRejection {
+        InvalidLawyerId,
+        MissingWindow,
+        ScreenshotProofRetired,
+        UnknownPaymentMethod,
+    }
+
+    /// Pure request checks both the phone app and the backend agree on before touching storage.
+    pub fn validate_booking_request(req: &BookingRequest) -> Result<(), BookingRejection> {
+        if req.lawyer_id <= 0 {
+            return Err(BookingRejection::InvalidLawyerId);
+        }
+        if req.start_time.trim().is_empty() || req.end_time.trim().is_empty() {
+            return Err(BookingRejection::MissingWindow);
+        }
+        if req.payment_proof_key.is_some() {
+            return Err(BookingRejection::ScreenshotProofRetired);
+        }
+        if let Some(method) = req.payment_method.as_deref() {
+            if method != PAYMENT_METHOD_LIGHTNING && method != PAYMENT_METHOD_ONCHAIN {
+                return Err(BookingRejection::UnknownPaymentMethod);
+            }
+        }
+        Ok(())
+    }
+
+    /// Who may book a consultation: any client, or an approved lawyer booking a colleague.
+    pub fn may_book_role(role: &str, approved_lawyer: bool) -> bool {
+        role == "client" || (role == "lawyer" && approved_lawyer)
+    }
+
+    /// Builds the canonical portal booking redirect URL `{portal_url}/book/{lawyer_id}`.
+    /// Refuses non-HTTPS portal URLs and non-positive lawyer IDs so redirects stay on-site.
+    pub fn booking_redirect_url(portal_url: &str, lawyer_id: i64) -> Result<String, String> {
+        if lawyer_id <= 0 {
+            return Err("lawyer_id must be positive".to_string());
+        }
+        let trimmed = portal_url.trim();
+        check_https_url("portal_url", trimmed, false)?;
+        let base = trimmed.trim_end_matches('/');
+        Ok(format!("{base}{BOOKING_PORTAL_PREFIX}/{lawyer_id}"))
+    }
+}
+
+/// Public lawyer directory (`GET /db_api/lawyers`) and practice-area filtering.
+pub mod lawyers {
+    use serde::{Deserialize, Serialize};
+
+    pub const LAWYER_PAGE_DEFAULT: i64 = 9;
+    pub const LAWYER_PAGE_MAX: i64 = 50;
+    pub const LAWYER_PAGE_OFFSET_MAX: i64 = 100_000;
+    pub const LAWYER_SEARCH_MAX: usize = 100;
+
+    /// One approved lawyer in `GET /db_api/lawyers`. Fields a lawyer has not filled in are `None`,
+    /// and the lawyer stays listed; city and avatar photo live on the lawyer's `kind:0` profile.
+    #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+    pub struct PublicLawyer {
+        pub id: i64,
+        pub npub: String,
+        #[serde(default)]
+        pub specialization: Vec<String>,
+        #[serde(default)]
+        pub has_badge: bool,
+        #[serde(default)]
+        pub verified_name: Option<String>,
+        #[serde(default)]
+        pub nostr_display_name: Option<String>,
+        #[serde(default)]
+        pub geohash: Option<String>,
+        #[serde(default)]
+        pub years_of_practice: Option<i32>,
+    }
+
+    /// Query parameters for `GET /db_api/lawyers`. Any of `limit`, `offset`, `q` or `exclude`
+    /// switches the response from a flat `Vec<PublicLawyer>` to `LawyerDirectoryPage`.
+    #[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, Eq)]
+    pub struct LawyersFilterQuery {
+        #[serde(default)]
+        pub specialization: Option<String>,
+        #[serde(default)]
+        pub limit: Option<String>,
+        #[serde(default)]
+        pub offset: Option<String>,
+        #[serde(default)]
+        pub q: Option<String>,
+        #[serde(default)]
+        pub exclude: Option<String>,
+    }
+
+    /// Normalized paging parameters produced by `parse_lawyer_page`.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub struct LawyerPageParams {
+        pub limit: i64,
+        pub offset: i64,
+        pub query: Option<String>,
+        pub exclude: Option<String>,
+    }
+
+    /// One page of `GET /db_api/lawyers` when paging parameters are present.
+    #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+    pub struct LawyerDirectoryPage {
+        pub items: Vec<PublicLawyer>,
+        pub total: i64,
+        pub areas: Vec<String>,
+    }
+
+    /// Splits a comma-separated `specialization` query param into trimmed, non-empty area names.
+    pub fn parse_specialization_filter(raw: Option<&str>) -> Vec<String> {
+        raw.unwrap_or("")
+            .split(',')
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(String::from)
+            .collect()
+    }
+
+    /// Returns `None` when no paging option is present (callers expect the full flat array).
+    /// Otherwise clamps `limit`, `offset`, and `q` to the shared bounds.
+    pub fn parse_lawyer_page(query: &LawyersFilterQuery) -> Option<LawyerPageParams> {
+        if query.limit.is_none()
+            && query.offset.is_none()
+            && query.q.is_none()
+            && query.exclude.is_none()
+        {
+            return None;
+        }
+        let number = |v: &Option<String>| v.as_deref().and_then(|s| s.trim().parse::<i64>().ok());
+        Some(LawyerPageParams {
+            limit: number(&query.limit)
+                .unwrap_or(LAWYER_PAGE_DEFAULT)
+                .clamp(1, LAWYER_PAGE_MAX),
+            offset: number(&query.offset)
+                .unwrap_or(0)
+                .clamp(0, LAWYER_PAGE_OFFSET_MAX),
+            query: query
+                .q
+                .as_deref()
+                .map(|q| q.trim().chars().take(LAWYER_SEARCH_MAX).collect::<String>())
+                .filter(|q| !q.is_empty()),
+            exclude: query
+                .exclude
+                .as_deref()
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+                .map(String::from),
+        })
+    }
+}
+
 /// An error body: `{error, code}`.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 pub struct ErrorBody {
@@ -524,7 +817,10 @@ pub struct ErrorBody {
 mod tests {
     use super::account::*;
     use super::auth::*;
+    use super::bookings::*;
+    use super::calendar::*;
     use super::lawyer_verification::*;
+    use super::lawyers::*;
     use super::paths;
     use nostr::prelude::*;
     use serde_json::json;
@@ -575,6 +871,16 @@ mod tests {
                 paths::ACCOUNT_BADGE,
                 paths::HOST_ORGANIZATIONS,
                 paths::HOST_BRANDING,
+                paths::LAWYERS_LIST,
+                paths::PRACTICE_AREAS,
+                paths::LAWYER_UNAVAILABLE_SLOTS,
+                paths::BOOKING_ADD,
+                paths::BOOKING_RESERVE,
+                paths::BOOKING_RELEASE,
+                paths::BOOKING_CLIENT_LIST,
+                paths::BOOKING_LAWYER_LIST,
+                paths::BOOKING_CLIENT_FOR_LAWYER,
+                paths::BOOKING_PORTAL_PREFIX,
             ],
             [
                 "/api/login/challenge",
@@ -593,6 +899,16 @@ mod tests {
                 "/api/account/badge",
                 "/api/host_organizations",
                 "/api/host_branding",
+                "/db_api/lawyers",
+                "/db_api/practice_areas",
+                "/db_api/lawyer_unavailable_slots",
+                "/db_api/add_booked_slot",
+                "/db_api/reserve_slot",
+                "/db_api/release_slot",
+                "/db_api/my_client_bookings",
+                "/db_api/lawyer_bookings",
+                "/db_api/get_my_bookings",
+                "/book",
             ]
         );
         assert_eq!((CHALLENGE_LEN, CHALLENGE_TTL_SECS), (32, 300));
@@ -852,6 +1168,131 @@ mod tests {
         assert_eq!(
             serde_json::from_value::<HostBrandingResponse>(v).unwrap(),
             branding
+        );
+    }
+
+    #[test]
+    fn calendar_availability_shape_roundtrips() {
+        let resp: LawyerAvailabilityResponse = serde_json::from_value(json!({
+            "npub": { "npub": "npub1example" },
+            "slots": [
+                {
+                    "id": 11,
+                    "lawyer_id": 4,
+                    "client_id": null,
+                    "start_time": "2026-12-05T08:00:00Z",
+                    "end_time": "2026-12-05T08:50:00Z",
+                    "status": "unavailable",
+                    "reason": "Court",
+                    "attorney_confirmed": false,
+                    "event_type": "unavailable",
+                    "title": "Court",
+                    "description": null
+                }
+            ]
+        }))
+        .unwrap();
+        assert_eq!(resp.npub.npub, "npub1example");
+        assert_eq!(resp.slots.len(), 1);
+        assert_eq!(resp.slots[0].status, "unavailable");
+    }
+
+    #[test]
+    fn booking_request_validation_and_redirect_url() {
+        let valid = BookingRequest {
+            start_time: "2026-12-05T08:00:00Z".into(),
+            end_time: "2026-12-05T08:50:00Z".into(),
+            lawyer_id: 4,
+            payment_tier: None,
+            lightning_payment_hash: None,
+            payment_proof_key: None,
+            payment_method: Some(PAYMENT_METHOD_ONCHAIN.into()),
+            invoice_id: None,
+            onchain_payment_id: Some(9),
+            probono_code: None,
+        };
+        assert_eq!(validate_booking_request(&valid), Ok(()));
+
+        let mut with_screenshot = valid.clone();
+        with_screenshot.payment_proof_key = Some("s3/proof.png".into());
+        assert_eq!(
+            validate_booking_request(&with_screenshot),
+            Err(BookingRejection::ScreenshotProofRetired)
+        );
+
+        let mut bad_method = valid.clone();
+        bad_method.payment_method = Some("wire".into());
+        assert_eq!(
+            validate_booking_request(&bad_method),
+            Err(BookingRejection::UnknownPaymentMethod)
+        );
+
+        let mut bad_id = valid.clone();
+        bad_id.lawyer_id = 0;
+        assert_eq!(
+            validate_booking_request(&bad_id),
+            Err(BookingRejection::InvalidLawyerId)
+        );
+
+        assert!(may_book_role("client", false));
+        assert!(may_book_role("lawyer", true));
+        assert!(!may_book_role("lawyer", false));
+        assert!(!may_book_role("paralegal", false));
+
+        assert_eq!(
+            booking_redirect_url("https://morein.ph", 42).unwrap(),
+            "https://morein.ph/book/42"
+        );
+        assert!(booking_redirect_url("http://morein.ph", 42).is_err());
+        assert!(booking_redirect_url("https://morein.ph", 0).is_err());
+    }
+
+    #[test]
+    fn lawyer_list_roundtrips_and_clamps_paging() {
+        let lawyer: PublicLawyer = serde_json::from_value(json!({
+            "id": 7,
+            "npub": "npub1lawyer",
+            "specialization": ["Family Law", "Labor"],
+            "has_badge": true,
+            "verified_name": "Atty. Reyes",
+            "nostr_display_name": null,
+            "geohash": "wdw4dg",
+            "years_of_practice": 12
+        }))
+        .unwrap();
+        let page = LawyerDirectoryPage {
+            items: vec![lawyer],
+            total: 1,
+            areas: vec!["Family Law".into(), "Labor".into()],
+        };
+        let v = serde_json::to_value(&page).unwrap();
+        assert_eq!(
+            serde_json::from_value::<LawyerDirectoryPage>(v).unwrap(),
+            page
+        );
+
+        assert_eq!(
+            parse_specialization_filter(Some(" Family Law , , Labor ")),
+            vec!["Family Law", "Labor"]
+        );
+        assert_eq!(parse_lawyer_page(&LawyersFilterQuery::default()), None);
+
+        let clamped = parse_lawyer_page(&LawyersFilterQuery {
+            specialization: None,
+            limit: Some("999".into()),
+            offset: Some("-5".into()),
+            q: Some("  reyes  ".into()),
+            exclude: Some(" npub1self ".into()),
+        })
+        .unwrap();
+        assert_eq!(
+            clamped,
+            LawyerPageParams {
+                limit: LAWYER_PAGE_MAX,
+                offset: 0,
+                query: Some("reyes".into()),
+                exclude: Some("npub1self".into()),
+            }
         );
     }
 }

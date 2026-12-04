@@ -7,6 +7,7 @@
 
 pub mod api;
 pub mod badge;
+pub mod calendar;
 pub mod count;
 pub mod directory;
 pub mod lists;
