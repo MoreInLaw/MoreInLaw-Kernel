@@ -45,14 +45,14 @@ trust each other. Anything one instance could change without another noticing st
 | `directory` | The maintainer-signed kind-30778 entry: `EntryStatus`, `DirectoryOrg`, `build_directory_event`, `build_directory_event_at`, `build_withdrawal` |
 | `manifest` | The kind-4777 verification manifest: `verify_manifest`, `reviewed_hash`, `sha256_hex`, `ManifestObject`, `VerifiedManifest`, `ManifestRejection`, `KINDS`, `CIPHER`, `SCREENING_LABELS` and limits (`FUTURE_SKEW_SECS`, `MAX_NAME_LEN`, `MAX_COUNTRY_LEN`, `MAX_ADDRESS_LEN`, `MAX_CONTENT_LEN`, `MAX_WRAPPED_KEY_LEN`) |
 | `api` | What the phone app calls on an organization's API, as `api::paths` (`LOGIN_*`, `LOGOUT`, `LAWYER_VERIFICATION_*`, `LAWYER_APPROVAL_STATUS`, `ACCOUNT_BADGE`, `HOST_ORGANIZATIONS`, `HOST_BRANDING`, `LAWYERS_LIST`, `PRACTICE_AREAS`, `LAWYER_UNAVAILABLE_SLOTS`, `BOOKING_*`); `api::auth` (`VerifyLoginRequest`, `NostrEventPayload`, `LoginClient`, `LoginStatus`, the response bodies, `verify_login`, `signature_valid`, `check_server_tag`, `origin_of`, `canonical_npub`, `LoginRejection`, `CHALLENGE_LEN`, `CHALLENGE_TTL_SECS`); `api::lawyer_verification` (request and response bodies, `verification_state`, `watermarked_copy_state`, `revocation`, `public_approval_status`); `api::account` (`AccountBadgeResponse`, `PublicHostOrganization`, `HostBrandingResponse`); `api::calendar` (`LawyerNpub`, `BusySlot`, `LawyerAvailabilityResponse`); `api::bookings` (`ReserveSlotRequest`, `ReleaseSlotRequest`, `BookingRequest`, `BookingSummary`, `BookingRejection`, `validate_booking_request`, `may_book_role`, `booking_redirect_url`); `api::lawyers` (`PublicLawyer`, `LawyersFilterQuery`, `LawyerPageParams`, `LawyerDirectoryPage`, `parse_specialization_filter`, `parse_lawyer_page`); `api::ErrorBody` |
-| `calendar` | NIP-52 calendar availability (`CALENDAR_DATE_KIND` 31922, `CALENDAR_TIME_KIND` 31923) and shared slot rules: `CalendarRange`, `CalendarBlock`, `build_busy_block`, `build_busy_block_at`, `parse_calendar_event`, `slots_overlap`, `valid_window`, `is_iso_date`, `SLOT_DURATION_MINUTES`, `MORNING_HOURS`, `SLOT_STATUS_*`, `BUSY_SLOT_D_PREFIX` |
+| `calendar` | NIP-52 calendar availability (`CALENDAR_DATE_KIND` 31922, `CALENDAR_TIME_KIND` 31923) and shared slot rules: `CalendarRange`, `CalendarBlock`, `build_busy_block`, `build_busy_block_at`, `parse_calendar_event`, `slots_overlap`, `valid_window`, `is_iso_date`, `SLOT_DURATION_MINUTES`, `MORNING_HOURS`, `SLOT_STATUS_*`, `BUSY_SLOT_D_PREFIX`. Blocks imported from a firm's outside calendar: `build_external_block`, `build_external_block_at`, `external_block_d`, `parse_external_block_d`, `EXTERNAL_BLOCK_D_PREFIX` (`moreinlaw-ext-{source}-{id}`). Origin marker on events MoreInLaw wrote itself, so they are never imported back: `build_origin_marker`, `parse_origin_marker`, `is_moreinlaw_origin`, `ORIGIN_MARKER_SUFFIX` (`{booking-id}.{instance-host}@moreinlaw`) |
 | `roster` | The kind-30000 host-group roster: `build_roster`, `build_roster_at`, `parse_roster`, `ROSTER_KIND`, `ROSTER_D`, `MAX_ROSTER_MEMBERS` |
 
 `routes` lives inside `params`; it has its own row only to keep the table readable. Each module
 also re-exports the kind it handles from `params`, and the crate root re-exports `nostr`.
 
 ```toml
-moreinlaw-kernel = "0.6"
+moreinlaw-kernel = "0.7"
 ```
 
 ## Tests
