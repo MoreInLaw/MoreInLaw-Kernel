@@ -2,11 +2,14 @@
 //! NIP-52 busy blocks (`kind:31922` date-based and `kind:31923` time-based) and the slot
 //! rules that decide which times are free.
 //!
-//! A lawyer's website publishes anonymized `Busy` / `Cancelled` kind-31923 blocks to relays
-//! (no client identity or case details) and both the website and phone app read them alongside
-//! the office's `/db_api/lawyer_unavailable_slots/{lawyer_id}` endpoint. If either side
-//! disagrees on tags, slot length or overlap math, a client sees a free time the office refuses
-//! or a taken time that is actually open.
+//! A lawyer's website can publish anonymized `Busy` / `Cancelled` kind-31923 blocks to relays
+//! (no client identity or case details) for Nostr-aware readers. The website and the phone app's
+//! booking screens decide availability from the office's
+//! `/db_api/lawyer_unavailable_slots/{lawyer_id}` endpoint, not from relays. Blocks imported
+//! from a firm's outside calendar use the `moreinlaw-ext-` d-tag prefix, and MoreInLaw's own
+//! events carry an origin marker (see `build_origin_marker`) so they are never imported back. If
+//! either side disagrees on tags, slot length or overlap math, a client sees a free time the
+//! office refuses or a taken time that is actually open.
 
 use nostr::prelude::*;
 
@@ -23,6 +26,17 @@ pub const SLOT_STATUS_PENDING: &str = "pending";
 
 /// Prefix for replaceable `d` tags on DB-backed busy blocks mirrored to relays.
 pub const BUSY_SLOT_D_PREFIX: &str = "autodrafter-slot-";
+
+/// Prefix for replaceable `d` tags on busy blocks imported from a firm's outside calendar:
+/// `moreinlaw-ext-{source}-{id}`.
+pub const EXTERNAL_BLOCK_D_PREFIX: &str = "moreinlaw-ext-";
+
+/// Suffix of the origin marker on events MoreInLaw wrote itself:
+/// `{booking-id}.{instance-host}@moreinlaw`.
+pub const ORIGIN_MARKER_SUFFIX: &str = "@moreinlaw";
+
+const MAX_SOURCE_LEN: usize = 32;
+const MAX_EXTERNAL_ID_LEN: usize = 128;
 
 /// When a calendar block applies: either a whole calendar day (`YYYY-MM-DD`, kind 31922) or a
 /// half-open unix-second range `[start_secs, end_secs)` (kind 31923).
@@ -102,13 +116,60 @@ pub fn build_busy_block_at(
     if slot_id <= 0 {
         return Err("slot_id must be positive".to_string());
     }
+    let d = format!("{BUSY_SLOT_D_PREFIX}{slot_id}");
+    build_time_block(lawyer, d, start_secs, end_secs, cancelled, created_at)
+}
+
+/// Builds an anonymized kind-31923 block for an event imported from a firm's outside calendar,
+/// stamped now. `source` is a short lowercase id for the calendar (`[a-z0-9]`, no hyphen) and
+/// `id` is the event's id in that calendar. Carries no title, link or client identity.
+pub fn build_external_block(
+    lawyer: &Keys,
+    source: &str,
+    id: &str,
+    start_secs: u64,
+    end_secs: u64,
+    cancelled: bool,
+) -> Result<Event, String> {
+    build_external_block_at(
+        lawyer,
+        source,
+        id,
+        start_secs,
+        end_secs,
+        cancelled,
+        Timestamp::now(),
+    )
+}
+
+/// Same as `build_external_block` with an explicit timestamp for deterministic callers and vectors.
+pub fn build_external_block_at(
+    lawyer: &Keys,
+    source: &str,
+    id: &str,
+    start_secs: u64,
+    end_secs: u64,
+    cancelled: bool,
+    created_at: Timestamp,
+) -> Result<Event, String> {
+    let d = external_block_d(source, id)?;
+    build_time_block(lawyer, d, start_secs, end_secs, cancelled, created_at)
+}
+
+fn build_time_block(
+    lawyer: &Keys,
+    d: String,
+    start_secs: u64,
+    end_secs: u64,
+    cancelled: bool,
+    created_at: Timestamp,
+) -> Result<Event, String> {
     if end_secs <= start_secs {
         return Err("calendar block end must be after start".to_string());
     }
     let tag = |parts: &[&str]| Tag::parse(parts).map_err(|e| format!("could not build tag: {e}"));
     let title = if cancelled { "Cancelled" } else { "Busy" };
     let content = if cancelled { "cancelled" } else { "" };
-    let d = format!("{BUSY_SLOT_D_PREFIX}{slot_id}");
     let tags = vec![
         Tag::identifier(d),
         tag(&["title", title])?,
@@ -119,6 +180,69 @@ pub fn build_busy_block_at(
         .custom_created_at(created_at)
         .to_event(lawyer)
         .map_err(|e| format!("could not sign the calendar block: {e}"))
+}
+
+fn valid_source(s: &str) -> bool {
+    !s.is_empty()
+        && s.len() <= MAX_SOURCE_LEN
+        && s.bytes()
+            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit())
+}
+
+fn valid_external_id(s: &str) -> bool {
+    !s.is_empty() && s.len() <= MAX_EXTERNAL_ID_LEN && s.bytes().all(|b| b.is_ascii_graphic())
+}
+
+/// The replaceable `d` tag for an external block: `moreinlaw-ext-{source}-{id}`.
+pub fn external_block_d(source: &str, id: &str) -> Result<String, String> {
+    if !valid_source(source) {
+        return Err("source must be 1-32 characters of a-z and 0-9".to_string());
+    }
+    if !valid_external_id(id) {
+        return Err("id must be 1-128 printable characters without spaces".to_string());
+    }
+    Ok(format!("{EXTERNAL_BLOCK_D_PREFIX}{source}-{id}"))
+}
+
+/// Splits an external block `d` tag back into `(source, id)`. `None` for any other `d` tag.
+pub fn parse_external_block_d(d: &str) -> Option<(&str, &str)> {
+    let (source, id) = d.strip_prefix(EXTERNAL_BLOCK_D_PREFIX)?.split_once('-')?;
+    (valid_source(source) && valid_external_id(id)).then_some((source, id))
+}
+
+fn valid_booking_id(s: &str) -> bool {
+    !s.is_empty() && !s.contains(['.', '@']) && s.bytes().all(|b| b.is_ascii_graphic())
+}
+
+fn valid_host(s: &str) -> bool {
+    !s.is_empty() && !s.contains(['@']) && s.bytes().all(|b| b.is_ascii_graphic())
+}
+
+/// The origin marker for an event MoreInLaw wrote itself: `{booking-id}.{instance-host}@moreinlaw`.
+/// The booking id may not contain `.` or `@`, so the marker splits back unambiguously.
+pub fn build_origin_marker(booking_id: &str, host: &str) -> Result<String, String> {
+    if !valid_booking_id(booking_id) {
+        return Err("booking id must be printable and contain no '.' or '@'".to_string());
+    }
+    if !valid_host(host) {
+        return Err("instance host must be printable and contain no '@'".to_string());
+    }
+    Ok(format!("{booking_id}.{host}{ORIGIN_MARKER_SUFFIX}"))
+}
+
+/// Splits an origin marker into `(booking_id, host)`. `None` if `uid` is not one of ours.
+pub fn parse_origin_marker(uid: &str) -> Option<(&str, &str)> {
+    let cut = uid.len().checked_sub(ORIGIN_MARKER_SUFFIX.len())?;
+    if !uid.is_char_boundary(cut) || !uid[cut..].eq_ignore_ascii_case(ORIGIN_MARKER_SUFFIX) {
+        return None;
+    }
+    let (booking_id, host) = uid[..cut].split_once('.')?;
+    (valid_booking_id(booking_id) && valid_host(host)).then_some((booking_id, host))
+}
+
+/// True when `uid` carries MoreInLaw's origin marker, so it must never be imported as a busy block.
+pub fn is_moreinlaw_origin(uid: &str) -> bool {
+    parse_origin_marker(uid).is_some()
 }
 
 /// Verifies a NIP-52 kind-31922 or kind-31923 calendar event signed by `lawyer`.
@@ -318,5 +442,82 @@ mod tests {
         assert!(!slots_overlap(20, 30, 10, 20));
         assert_eq!(SLOT_DURATION_MINUTES, 50);
         assert_eq!(MORNING_HOURS, &[8, 9, 10, 11]);
+    }
+
+    #[test]
+    fn external_block_has_anonymized_wire_shape_and_roundtrips() {
+        let lawyer = Keys::generate();
+        let ev = build_external_block_at(
+            &lawyer,
+            "gcal",
+            "abc123@google.com",
+            T0,
+            T0 + 3000,
+            false,
+            Timestamp::from(T0),
+        )
+        .unwrap();
+        assert_eq!(ev.kind, Kind::Custom(31923));
+        assert_eq!(ev.content, "");
+        assert_eq!(
+            values(&ev),
+            vec![
+                vec!["d", "moreinlaw-ext-gcal-abc123@google.com"],
+                vec!["title", "Busy"],
+                vec!["start", &T0.to_string()],
+                vec!["end", &(T0 + 3000).to_string()],
+            ]
+        );
+        let parsed = parse_calendar_event(&ev, &lawyer.public_key()).unwrap();
+        let d = parsed.d.unwrap();
+        assert_eq!(
+            parse_external_block_d(&d),
+            Some(("gcal", "abc123@google.com"))
+        );
+        assert!(!parsed.cancelled);
+    }
+
+    #[test]
+    fn external_block_refuses_bad_source_id_and_window() {
+        let lawyer = Keys::generate();
+        let at = Timestamp::from(T0);
+        for (source, id) in [
+            ("", "a"),
+            ("Google-Cal", "a"),
+            ("gcal", ""),
+            ("gcal", "has space"),
+        ] {
+            assert!(
+                build_external_block_at(&lawyer, source, id, T0, T0 + 60, false, at).is_err(),
+                "{source:?} {id:?}"
+            );
+        }
+        assert!(build_external_block_at(&lawyer, "gcal", "a", T0, T0, false, at).is_err());
+        assert!(
+            build_external_block_at(&lawyer, "gcal", &"x".repeat(129), T0, T0 + 60, false, at)
+                .is_err()
+        );
+        assert_eq!(parse_external_block_d("autodrafter-slot-42"), None);
+        assert_eq!(parse_external_block_d("moreinlaw-ext-gcal-"), None);
+    }
+
+    #[test]
+    fn origin_marker_roundtrips_and_rejects_foreign_uids() {
+        let marker = build_origin_marker("b42", "online.example.com").unwrap();
+        assert_eq!(marker, "b42.online.example.com@moreinlaw");
+        assert_eq!(
+            parse_origin_marker(&marker),
+            Some(("b42", "online.example.com"))
+        );
+        assert!(is_moreinlaw_origin(&marker));
+        assert!(is_moreinlaw_origin("b42.online.example.com@MoreInLaw"));
+
+        assert!(!is_moreinlaw_origin("abc123@google.com"));
+        assert!(!is_moreinlaw_origin("@moreinlaw"));
+        assert!(!is_moreinlaw_origin("nodot@moreinlaw"));
+        assert!(build_origin_marker("a.b", "host").is_err());
+        assert!(build_origin_marker("a@b", "host").is_err());
+        assert!(build_origin_marker("", "host").is_err());
+        assert!(build_origin_marker("b42", "").is_err());
     }
 }
