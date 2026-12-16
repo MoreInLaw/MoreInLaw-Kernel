@@ -5,6 +5,10 @@
 //! Everything here is a pure function of its arguments: no database, no network, no
 //! environment. The backend supplies those and calls in. `README.md` says what belongs here.
 
+// Security: disallow `unsafe` across the entire kernel so every parser and check on untrusted
+// network input stays memory-safe.
+#![forbid(unsafe_code)]
+
 pub mod api;
 pub mod badge;
 pub mod calendar;

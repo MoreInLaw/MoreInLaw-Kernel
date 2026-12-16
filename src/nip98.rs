@@ -11,6 +11,11 @@ use nostr::prelude::*;
 pub use crate::params::NIP98_KIND;
 use crate::params::NIP98_WINDOW_SECS;
 
+/// Maximum length accepted for a NIP-98 `Authorization` header. A real signed header is ~600
+/// bytes; rejecting larger ones before base64 decoding and JSON parsing prevents oversized-header
+/// DoS from hostile callers.
+pub const MAX_NIP98_HEADER_BYTES: usize = 8 * 1024;
+
 /// `Nostr <base64 event>` proving the caller holds `keys`, for one URL and method.
 pub fn nip98_header(keys: &Keys, url: &str, method: &str) -> Result<String, String> {
     let tag = |parts: &[&str]| Tag::parse(parts).map_err(|e| format!("could not build tag: {e}"));
@@ -37,6 +42,10 @@ pub fn verify_nip98_at(
     method: &str,
     now: u64,
 ) -> Result<PublicKey, String> {
+    // Bound the header size before base64 decoding and JSON parsing to prevent DoS.
+    if header.len() > MAX_NIP98_HEADER_BYTES {
+        return Err("the Authorization header is too large".to_string());
+    }
     let encoded = header
         .strip_prefix("Nostr ")
         .ok_or("the Authorization header is not a Nostr one")?;
@@ -117,6 +126,8 @@ mod tests {
         assert!(verify_nip98_at(&wrong_kind, URL, "GET", now).is_err());
         assert!(verify_nip98_at("Bearer abc", URL, "GET", now).is_err());
         assert!(verify_nip98_at("Nostr !!!", URL, "GET", now).is_err());
+        let oversized = format!("Nostr {}", "A".repeat(MAX_NIP98_HEADER_BYTES));
+        assert!(verify_nip98_at(&oversized, URL, "GET", now).is_err());
         let tampered = format!(
             "Nostr {}",
             B64.encode(

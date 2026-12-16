@@ -1,0 +1,38 @@
+# Security and purity policy enforced by `cargo deny check`.
+# Keeps `moreinlaw-kernel` free of I/O runtimes, HTTP/DB clients, and known CVEs so any fork
+# can depend on this crate safely across server, mobile, and wasm32 targets.
+
+[graph]
+all-features = false
+
+[advisories]
+# Fail on any known RustSec security advisory or yanked crate.
+yanked = "deny"
+ignore = []
+
+[bans]
+# Warn on duplicate transitive versions, fail on wildcard `*` version specs.
+multiple-versions = "warn"
+wildcards = "deny"
+
+# Enforce the pure-kernel invariant from Cargo.toml: no async runtime, HTTP client, web server,
+# or database crate may enter the kernel's dependency graph.
+deny = [
+    { name = "tokio", reason = "kernel must stay pure with zero I/O runtime" },
+    { name = "async-std", reason = "kernel must stay pure with zero I/O runtime" },
+    { name = "smol", reason = "kernel must stay pure with zero I/O runtime" },
+    { name = "reqwest", reason = "kernel must not perform network I/O" },
+    { name = "hyper", reason = "kernel must not perform network I/O" },
+    { name = "actix-web", reason = "kernel must stay independent of web frameworks" },
+    { name = "axum", reason = "kernel must stay independent of web frameworks" },
+    { name = "sqlx", reason = "kernel must not touch databases" },
+    { name = "diesel", reason = "kernel must not touch databases" },
+    { name = "rusqlite", reason = "kernel must not touch databases" },
+]
+
+[sources]
+# Only allow crates from crates.io; disallow unreviewed git or unknown registry dependencies.
+unknown-registry = "deny"
+unknown-git = "deny"
+allow-registry = ["https://github.com/rust-lang/crates.io-index"]
+allow-git = []

@@ -63,6 +63,8 @@ pub mod auth {
     pub const CHALLENGE_LEN: usize = 32;
     /// How long an unclaimed challenge may be kept before it is purged.
     pub const CHALLENGE_TTL_SECS: i64 = 300;
+    /// Maximum tags accepted on a login event before hashing, preventing tag-flood DoS.
+    pub const MAX_LOGIN_TAGS: usize = 32;
 
     #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
     pub struct ChallengeQuery {
@@ -207,6 +209,10 @@ pub mod auth {
 
     /// Whether `sig_hex` is the event's signer's Schnorr signature over its NIP-01 hash.
     pub fn signature_valid(event: &NostrEventPayload, sig_hex: &str) -> bool {
+        // Reject oversized tag lists before serializing/hashing to prevent CPU/memory DoS.
+        if event.tags.len() > MAX_LOGIN_TAGS {
+            return false;
+        }
         let serialized = serde_json::json!([
             0,
             event.pubkey,
@@ -243,8 +249,9 @@ pub mod auth {
     /// Refuses a login signed for a different organization, only while `required` is on (older
     /// app builds sign no `server` tag). The signature covers the tags, so a rogue organization
     /// that fetched a user's challenge here cannot move the signed event elsewhere. Origins are
-    /// compared, never whole URLs, so a trailing slash or path is not a mismatch. With no usable
-    /// `expected_origin` nothing is compared; the caller must refuse to start in that state.
+    /// compared, never whole URLs, so a trailing slash or path is not a mismatch. Fails closed
+    /// when `required` is on and `expected_origin` is missing or unparseable, so a misconfigured
+    /// server cannot silently disable replay protection.
     pub fn check_server_tag(
         event: &NostrEventPayload,
         expected_origin: Option<&str>,
@@ -254,7 +261,7 @@ pub mod auth {
             return Ok(());
         }
         let Some(expected) = expected_origin.and_then(origin_of) else {
-            return Ok(());
+            return Err(LoginRejection::ServerMismatch);
         };
         let claimed: Vec<&str> = event
             .tags
@@ -995,6 +1002,20 @@ mod tests {
             verify_login(&http, CHALLENGE, Some(ORG), true),
             Err(LoginRejection::ServerMismatch)
         );
+        // Fail closed when `required` is true but the server's expected origin is missing/invalid.
+        let valid = signed(&keys, CHALLENGE, &[&["server", ORG]]);
+        assert_eq!(
+            verify_login(&valid, CHALLENGE, None, true),
+            Err(LoginRejection::ServerMismatch)
+        );
+        assert_eq!(
+            verify_login(&valid, CHALLENGE, Some("not-a-url"), true),
+            Err(LoginRejection::ServerMismatch)
+        );
+        // Reject login events with excessive tags before hashing.
+        let mut flood = valid.clone();
+        flood.event.tags = vec![vec!["t".into(), "x".into()]; MAX_LOGIN_TAGS + 1];
+        assert!(!signature_valid(&flood.event, &flood.signature));
     }
 
     #[test]

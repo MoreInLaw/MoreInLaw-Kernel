@@ -14,6 +14,10 @@ use crate::registration::{parse_registration, HostRegistration};
 
 const OWN_SITE_ERROR: &str = "API address must be on the organization's own site";
 pub const NO_REGISTRATION_ERROR: &str = "No signed registration found for this key";
+/// Maximum size accepted for `GET /api/host_identity` JSON. A valid response is a few hundred
+/// bytes; rejecting larger bodies before JSON parsing stops a hostile site from stalling a peer
+/// with a multi-megabyte payload.
+pub const MAX_IDENTITY_BODY_BYTES: usize = 4 * 1024;
 
 /// `GET /api/host_identity`: what a site answers when asked who it is.
 #[derive(Debug, Serialize, Deserialize, PartialEq)]
@@ -63,12 +67,30 @@ fn is_public_v6(ip: Ipv6Addr) -> bool {
     let unique_local = (seg[0] & 0xfe00) == 0xfc00;
     let link_local = (seg[0] & 0xffc0) == 0xfe80;
     let documentation = seg[0] == 0x2001 && seg[1] == 0x0db8;
+    // Additional special-use / transition prefixes that can bypass IPv4 SSRF filters:
+    // - 2002::/16 (6to4, can embed private IPv4 like 127.0.0.1)
+    // - 64:ff9b:1::/48 (RFC 8215 local-use NAT64)
+    // - 100::/64 (RFC 6666 discard-only)
+    // - 2001:2::/48 (RFC 5180 benchmarking)
+    // - ::/96 (deprecated IPv4-compatible) and ::ffff:0:0:0/96 (IPv4-translated)
+    let six_to_four = seg[0] == 0x2002;
+    let local_nat64 = seg[0] == 0x0064 && seg[1] == 0xff9b && seg[2] == 0x0001;
+    let discard = seg[0] == 0x0100 && seg[1] == 0 && seg[2] == 0 && seg[3] == 0;
+    let benchmarking = seg[0] == 0x2001 && seg[1] == 0x0002 && seg[2] == 0;
+    let ipv4_compat = seg[..6] == [0; 6];
+    let ipv4_translated = seg[..4] == [0; 4] && seg[4] == 0xffff && seg[5] == 0;
     !(ip.is_loopback()
         || ip.is_unspecified()
         || ip.is_multicast()
         || unique_local
         || link_local
-        || documentation)
+        || documentation
+        || six_to_four
+        || local_nat64
+        || discard
+        || benchmarking
+        || ipv4_compat
+        || ipv4_translated)
 }
 
 /// Whether a connection to this address could only reach the public internet.
@@ -81,6 +103,11 @@ pub fn is_public_ip(ip: IpAddr) -> bool {
 
 /// Compares what a site answered at `/api/host_identity` with what the registration claimed.
 pub fn check_identity(slug: &str, operator_npub: &str, body: &[u8]) -> Result<(), String> {
+    // Reject oversized responses before deserializing so a hostile peer cannot trigger
+    // excessive CPU or memory use during an address proof.
+    if body.len() > MAX_IDENTITY_BODY_BYTES {
+        return Err("the site's identity answer is too large".to_string());
+    }
     let answered: HostIdentityResponse = serde_json::from_slice(body)
         .map_err(|_| "the site's identity answer is not the expected JSON".to_string())?;
     if answered.slug != slug {
@@ -173,6 +200,12 @@ mod tests {
             "ff02::1",
             "::ffff:127.0.0.1",
             "::ffff:10.0.0.1",
+            "2002:7f00:0001::1",
+            "64:ff9b:1::127.0.0.1",
+            "100::1",
+            "2001:2::1",
+            "::127.0.0.1",
+            "::ffff:0:127.0.0.1",
         ];
         for ip in refused {
             assert!(!is_public_ip(ip.parse().unwrap()), "{ip} must be refused");
@@ -195,6 +228,8 @@ mod tests {
         let wrong_slug = format!(r#"{{"slug":"other","operator_npub":"{NPUB}"}}"#);
         assert!(check_identity("main-org", NPUB, wrong_slug.as_bytes()).is_err());
         assert!(check_identity("main-org", NPUB, b"<html>not json</html>").is_err());
+        let oversized = vec![b' '; MAX_IDENTITY_BODY_BYTES + 1];
+        assert!(check_identity("main-org", NPUB, &oversized).is_err());
     }
 
     #[test]

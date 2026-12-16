@@ -1,0 +1,50 @@
+# Security & protocol-integrity checks for moreinlaw-kernel.
+# Runs on every push and pull request to catch:
+#   1. Wire-breaking changes (frozen params & test vectors)
+#   2. Accidental edits to existing frozen test vectors
+#   3. Known dependency vulnerabilities or banned I/O crates (`deny.toml`)
+
+name: Security & Protocol Checks
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  test:
+    name: Unit tests & frozen wire vectors
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      # Runs all unit tests, `wire_values_are_frozen` in params.rs, and tests/vectors.rs.
+      - run: cargo test --locked
+
+  frozen-vectors:
+    name: Ensure existing frozen vectors are untouched
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      # Existing files under tests/vectors/ must never be edited or deleted (new ones may be added).
+      - name: Check no existing vector was modified or deleted
+        run: |
+          changed=$(git diff --name-only --diff-filter=MD "origin/${{ github.base_ref }}...HEAD" -- tests/vectors/)
+          if [ -n "$changed" ]; then
+            echo "Error: existing frozen test vectors must not be modified or deleted:"
+            echo "$changed"
+            exit 1
+          fi
+
+  dependency-policy:
+    name: Advisories & pure-crate policy (cargo-deny)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      # Checks advisories, banned I/O crates, and crate sources configured in deny.toml.
+      - uses: EmbarkStudios/cargo-deny-action@v2
+        with:
+          arguments: check advisories bans sources
