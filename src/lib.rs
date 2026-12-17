@@ -25,3 +25,6 @@ pub mod roster;
 /// Re-exported so a caller signs and parses with the exact `nostr` version the rules were
 /// written against.
 pub use nostr;
+
+/// This crate's version, so a Host can report which kernel it runs in `GET /api/host_identity`.
+pub const KERNEL_VERSION: &str = env!("CARGO_PKG_VERSION");

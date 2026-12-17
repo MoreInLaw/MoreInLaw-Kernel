@@ -28,6 +28,10 @@ pub struct HostIdentityResponse {
     /// an older Host's answer, which has none, still parses during registration checks.
     #[serde(default)]
     pub name: Option<String>,
+    /// The kernel version the site runs (`crate::KERNEL_VERSION`), read by monitors. Optional so
+    /// an answer from a Host built before 0.8.0 still parses.
+    #[serde(default)]
+    pub kernel_version: Option<String>,
 }
 
 fn is_public_v4(ip: Ipv4Addr) -> bool {
@@ -237,6 +241,7 @@ mod tests {
         let body = format!(r#"{{"slug":"main-org","operator_npub":"{NPUB}"}}"#);
         let answered: HostIdentityResponse = serde_json::from_str(&body).unwrap();
         assert_eq!(answered.name, None);
+        assert_eq!(answered.kernel_version, None);
     }
 
     #[test]
