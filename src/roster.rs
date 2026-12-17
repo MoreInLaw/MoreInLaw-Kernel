@@ -32,9 +32,10 @@ pub fn build_roster_at(
     for pk in sorted.into_iter().take(MAX_ROSTER_MEMBERS) {
         tags.push(Tag::public_key(pk));
     }
-    EventBuilder::new(Kind::Custom(ROSTER_KIND), "", tags)
+    EventBuilder::new(Kind::Custom(ROSTER_KIND), "").tags(tags)
+        .allow_self_tagging()
         .custom_created_at(created_at)
-        .to_event(host)
+        .sign_with_keys(host)
         .map_err(|e| format!("could not sign the roster: {e}"))
 }
 
@@ -52,8 +53,8 @@ pub fn parse_roster(event: &Event, host: &PublicKey) -> Result<Vec<PublicKey>, S
     }
     let mut d = None;
     let mut members = BTreeSet::new();
-    for tag in event.tags() {
-        let parts = tag.as_vec();
+    for tag in event.tags.iter() {
+        let parts = tag.as_slice();
         match (
             parts.first().map(String::as_str),
             parts.get(1).map(String::as_str),
@@ -85,7 +86,7 @@ mod tests {
     }
 
     fn values(ev: &Event) -> Vec<Vec<String>> {
-        ev.tags().iter().map(|t| t.as_vec().to_vec()).collect()
+        ev.tags.iter().map(|t| t.as_slice().to_vec()).collect()
     }
 
     #[test]
@@ -128,55 +129,39 @@ mod tests {
         assert!(parse_roster(&ev, &Keys::generate().public_key()).is_err());
 
         // Wrong kind.
-        let other_kind = EventBuilder::new(
-            Kind::Custom(30001),
-            "",
-            vec![Tag::identifier(ROSTER_D), Tag::public_key(k1)],
-        )
-        .to_event(&host)
+        let other_kind = EventBuilder::new(Kind::Custom(30001), "").tags(vec![Tag::identifier(ROSTER_D), Tag::public_key(k1)])
+        .sign_with_keys(&host)
         .unwrap();
         assert!(parse_roster(&other_kind, &host.public_key()).is_err());
 
         // Missing d tag.
-        let no_d = EventBuilder::new(Kind::Custom(ROSTER_KIND), "", vec![Tag::public_key(k1)])
-            .to_event(&host)
+        let no_d = EventBuilder::new(Kind::Custom(ROSTER_KIND), "").tags(vec![Tag::public_key(k1)])
+            .sign_with_keys(&host)
             .unwrap();
         assert!(parse_roster(&no_d, &host.public_key()).is_err());
 
         // Wrong d tag.
-        let wrong_d = EventBuilder::new(
-            Kind::Custom(ROSTER_KIND),
-            "",
-            vec![Tag::identifier("other-group"), Tag::public_key(k1)],
-        )
-        .to_event(&host)
+        let wrong_d = EventBuilder::new(Kind::Custom(ROSTER_KIND), "").tags(vec![Tag::identifier("other-group"), Tag::public_key(k1)])
+        .sign_with_keys(&host)
         .unwrap();
         assert!(parse_roster(&wrong_d, &host.public_key()).is_err());
 
         // Duplicate d tag: first d wins.
-        let bad_first_d = EventBuilder::new(
-            Kind::Custom(ROSTER_KIND),
-            "",
-            vec![
+        let bad_first_d = EventBuilder::new(Kind::Custom(ROSTER_KIND), "").tags(vec![
                 Tag::identifier("other-group"),
                 Tag::identifier(ROSTER_D),
                 Tag::public_key(k1),
-            ],
-        )
-        .to_event(&host)
+            ])
+        .sign_with_keys(&host)
         .unwrap();
         assert!(parse_roster(&bad_first_d, &host.public_key()).is_err());
 
-        let good_first_d = EventBuilder::new(
-            Kind::Custom(ROSTER_KIND),
-            "",
-            vec![
+        let good_first_d = EventBuilder::new(Kind::Custom(ROSTER_KIND), "").tags(vec![
                 Tag::identifier(ROSTER_D),
                 Tag::identifier("other-group"),
                 Tag::public_key(k1),
-            ],
-        )
-        .to_event(&host)
+            ])
+        .sign_with_keys(&host)
         .unwrap();
         assert_eq!(
             parse_roster(&good_first_d, &host.public_key()).unwrap(),
@@ -195,17 +180,13 @@ mod tests {
     fn parse_roster_ignores_malformed_p_tags_and_unknown_tags() {
         let host = Keys::generate();
         let k1 = key_n(1);
-        let ev = EventBuilder::new(
-            Kind::Custom(ROSTER_KIND),
-            "",
-            vec![
+        let ev = EventBuilder::new(Kind::Custom(ROSTER_KIND), "").tags(vec![
                 Tag::identifier(ROSTER_D),
                 Tag::public_key(k1),
-                Tag::parse(&["p", "not-a-hex-key"]).unwrap(),
-                Tag::parse(&["title", "ignored"]).unwrap(),
-            ],
-        )
-        .to_event(&host)
+                Tag::parse(<[&str]>::to_vec(&["p", "not-a-hex-key"])).unwrap(),
+                Tag::parse(<[&str]>::to_vec(&["title", "ignored"])).unwrap(),
+            ])
+        .sign_with_keys(&host)
         .unwrap();
         assert_eq!(parse_roster(&ev, &host.public_key()).unwrap(), vec![k1]);
     }
@@ -219,15 +200,15 @@ mod tests {
 
         // Builder caps emitted p tags.
         let built = build_roster(&host, &many).unwrap();
-        let p_count = built.tags().iter().filter(|t| t.as_vec()[0] == "p").count();
+        let p_count = built.tags.iter().filter(|t| t.as_slice()[0] == "p").count();
         assert_eq!(p_count, MAX_ROSTER_MEMBERS);
 
         // Parser caps oversized incoming events too.
         let tags: Vec<Tag> = std::iter::once(Tag::identifier(ROSTER_D))
             .chain(many.iter().copied().map(Tag::public_key))
             .collect();
-        let oversized = EventBuilder::new(Kind::Custom(ROSTER_KIND), "", tags)
-            .to_event(&host)
+        let oversized = EventBuilder::new(Kind::Custom(ROSTER_KIND), "").tags(tags)
+            .sign_with_keys(&host)
             .unwrap();
         assert_eq!(
             parse_roster(&oversized, &host.public_key()).unwrap().len(),

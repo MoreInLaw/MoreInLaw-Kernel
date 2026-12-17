@@ -167,7 +167,7 @@ fn build_time_block(
     if end_secs <= start_secs {
         return Err("calendar block end must be after start".to_string());
     }
-    let tag = |parts: &[&str]| Tag::parse(parts).map_err(|e| format!("could not build tag: {e}"));
+    let tag = |parts: &[&str]| Tag::parse(parts.iter().copied()).map_err(|e| format!("could not build tag: {e}"));
     let title = if cancelled { "Cancelled" } else { "Busy" };
     let content = if cancelled { "cancelled" } else { "" };
     let tags = vec![
@@ -176,9 +176,10 @@ fn build_time_block(
         tag(&["start", &start_secs.to_string()])?,
         tag(&["end", &end_secs.to_string()])?,
     ];
-    EventBuilder::new(Kind::Custom(CALENDAR_TIME_KIND), content, tags)
+    EventBuilder::new(Kind::Custom(CALENDAR_TIME_KIND), content).tags(tags)
+        .allow_self_tagging()
         .custom_created_at(created_at)
-        .to_event(lawyer)
+        .sign_with_keys(lawyer)
         .map_err(|e| format!("could not sign the calendar block: {e}"))
 }
 
@@ -261,8 +262,8 @@ pub fn parse_calendar_event(event: &Event, lawyer: &PublicKey) -> Result<Calenda
     }
 
     let (mut d, mut title, mut start, mut end) = (None, None, None, None);
-    for t in event.tags() {
-        let parts = t.as_vec();
+    for t in event.tags.iter() {
+        let parts = t.as_slice();
         match (
             parts.first().map(String::as_str),
             parts.get(1).map(String::as_str),
@@ -311,7 +312,7 @@ pub fn parse_calendar_event(event: &Event, lawyer: &PublicKey) -> Result<Calenda
         title,
         range,
         cancelled,
-        created_at: event.created_at.as_u64(),
+        created_at: event.created_at.as_secs(),
     })
 }
 
@@ -322,7 +323,7 @@ mod tests {
     const T0: u64 = 1_800_000_000;
 
     fn values(ev: &Event) -> Vec<Vec<String>> {
-        ev.tags().iter().map(|t| t.as_vec().to_vec()).collect()
+        ev.tags.iter().map(|t| t.as_slice().to_vec()).collect()
     }
 
     #[test]
@@ -371,26 +372,18 @@ mod tests {
     #[test]
     fn date_based_event_parses_and_rejects_bad_dates() {
         let lawyer = Keys::generate();
-        let ev = EventBuilder::new(
-            Kind::Custom(CALENDAR_DATE_KIND),
-            "Court hearing",
-            vec![
+        let ev = EventBuilder::new(Kind::Custom(CALENDAR_DATE_KIND), "Court hearing").tags(vec![
                 Tag::identifier("day-off-1"),
-                Tag::parse(&["start", "2026-12-10"]).unwrap(),
-            ],
-        )
-        .to_event(&lawyer)
+                Tag::parse(<[&str]>::to_vec(&["start", "2026-12-10"])).unwrap(),
+            ])
+        .sign_with_keys(&lawyer)
         .unwrap();
         let parsed = parse_calendar_event(&ev, &lawyer.public_key()).unwrap();
         assert_eq!(parsed.range, CalendarRange::Date("2026-12-10".into()));
         assert!(!parsed.cancelled);
 
-        let bad = EventBuilder::new(
-            Kind::Custom(CALENDAR_DATE_KIND),
-            "",
-            vec![Tag::parse(&["start", "2026-13-40"]).unwrap()],
-        )
-        .to_event(&lawyer)
+        let bad = EventBuilder::new(Kind::Custom(CALENDAR_DATE_KIND), "").tags(vec![Tag::parse(<[&str]>::to_vec(&["start", "2026-13-40"])).unwrap()])
+        .sign_with_keys(&lawyer)
         .unwrap();
         assert!(parse_calendar_event(&bad, &lawyer.public_key()).is_err());
     }
@@ -407,18 +400,14 @@ mod tests {
         assert!(build_busy_block(&lawyer, 1, T0 + 60, T0, false).is_err());
 
         // First tag wins on duplicate start/end tags.
-        let dup = EventBuilder::new(
-            Kind::Custom(CALENDAR_TIME_KIND),
-            "",
-            vec![
+        let dup = EventBuilder::new(Kind::Custom(CALENDAR_TIME_KIND), "").tags(vec![
                 Tag::identifier("autodrafter-slot-9"),
-                Tag::parse(&["start", &T0.to_string()]).unwrap(),
-                Tag::parse(&["end", &(T0 + 3000).to_string()]).unwrap(),
-                Tag::parse(&["start", &(T0 + 9000).to_string()]).unwrap(),
-                Tag::parse(&["end", &(T0 + 12000).to_string()]).unwrap(),
-            ],
-        )
-        .to_event(&lawyer)
+                Tag::parse(<[&str]>::to_vec(&["start", &T0.to_string()])).unwrap(),
+                Tag::parse(<[&str]>::to_vec(&["end", &(T0 + 3000).to_string()])).unwrap(),
+                Tag::parse(<[&str]>::to_vec(&["start", &(T0 + 9000).to_string()])).unwrap(),
+                Tag::parse(<[&str]>::to_vec(&["end", &(T0 + 12000).to_string()])).unwrap(),
+            ])
+        .sign_with_keys(&lawyer)
         .unwrap();
         let parsed = parse_calendar_event(&dup, &lawyer.public_key()).unwrap();
         assert_eq!(

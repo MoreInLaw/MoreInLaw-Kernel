@@ -155,7 +155,7 @@ pub fn build_registration_event_at(
     created_at: Timestamp,
 ) -> Result<Event, String> {
     validate_input(input)?;
-    let tag = |parts: &[&str]| Tag::parse(parts).map_err(|e| format!("could not build tag: {e}"));
+    let tag = |parts: &[&str]| Tag::parse(parts.iter().copied()).map_err(|e| format!("could not build tag: {e}"));
 
     let mut tags = vec![
         Tag::identifier(input.slug.clone()),
@@ -183,9 +183,10 @@ pub fn build_registration_event_at(
     tags.push(tag(&["t", DISCOVERY_TAG])?);
     tags.push(tag(&["v", SCHEMA_VERSION])?);
 
-    EventBuilder::new(Kind::Custom(REGISTRATION_KIND), "{}", tags)
+    EventBuilder::new(Kind::Custom(REGISTRATION_KIND), "{}").tags(tags)
+        .allow_self_tagging()
         .custom_created_at(created_at)
-        .to_event(keys)
+        .sign_with_keys(keys)
         .map_err(|e| format!("could not sign the registration: {e}"))
 }
 
@@ -211,8 +212,8 @@ pub fn parse_registration(event: &Event) -> Result<HostRegistration, String> {
     let (mut slug, mut name, mut url, mut api, mut geohash, mut version, mut picture) =
         (None, None, None, None, None, None, None);
     let mut relays = Vec::new();
-    for tag in event.tags() {
-        let parts = tag.as_vec();
+    for tag in event.tags.iter() {
+        let parts = tag.as_slice();
         let (Some(key), Some(value)) = (parts.first(), parts.get(1)) else {
             continue;
         };
@@ -257,7 +258,7 @@ pub fn parse_registration(event: &Event) -> Result<HostRegistration, String> {
         geohash: input.geohash,
         picture: input.picture,
         event_id: event.id.to_hex(),
-        created_at: event.created_at.as_u64() as i64,
+        created_at: event.created_at.as_secs() as i64,
     })
 }
 
@@ -355,19 +356,15 @@ mod tests {
         i.picture = Some("http://cdn.example/logo.png".into());
         assert!(validate_input(&i).is_err());
         let keys = Keys::generate();
-        let ev = EventBuilder::new(
-            Kind::Custom(REGISTRATION_KIND),
-            "{}",
-            vec![
+        let ev = EventBuilder::new(Kind::Custom(REGISTRATION_KIND), "{}").tags(vec![
                 Tag::identifier("main-org"),
-                Tag::parse(&["name", "main-org"]).unwrap(),
-                Tag::parse(&["url", "https://main-org.example"]).unwrap(),
-                Tag::parse(&["picture", "javascript:alert(1)"]).unwrap(),
-                Tag::parse(&["relay", "wss://nos.lol"]).unwrap(),
-                Tag::parse(&["v", "1"]).unwrap(),
-            ],
-        )
-        .to_event(&keys)
+                Tag::parse(<[&str]>::to_vec(&["name", "main-org"])).unwrap(),
+                Tag::parse(<[&str]>::to_vec(&["url", "https://main-org.example"])).unwrap(),
+                Tag::parse(<[&str]>::to_vec(&["picture", "javascript:alert(1)"])).unwrap(),
+                Tag::parse(<[&str]>::to_vec(&["relay", "wss://nos.lol"])).unwrap(),
+                Tag::parse(<[&str]>::to_vec(&["v", "1"])).unwrap(),
+            ])
+        .sign_with_keys(&keys)
         .unwrap();
         assert!(parse_registration(&ev).is_err());
     }
@@ -375,8 +372,8 @@ mod tests {
     #[test]
     fn built_registration_carries_the_discovery_tag() {
         let ev = built(&Keys::generate(), &input());
-        let has_t = ev.tags().iter().any(|t| {
-            let v = t.as_vec();
+        let has_t = ev.tags.iter().any(|t| {
+            let v = t.as_slice();
             v.first().map(String::as_str) == Some("t")
                 && v.get(1).map(String::as_str) == Some("moreinlaw")
         });
@@ -396,8 +393,8 @@ mod tests {
     #[test]
     fn registration_rejects_wrong_kind() {
         let keys = Keys::generate();
-        let ev = EventBuilder::new(Kind::Custom(30778), "{}", vec![Tag::identifier("x-org")])
-            .to_event(&keys)
+        let ev = EventBuilder::new(Kind::Custom(30778), "{}").tags(vec![Tag::identifier("x-org")])
+            .sign_with_keys(&keys)
             .unwrap();
         assert!(parse_registration(&ev).is_err());
     }
@@ -567,26 +564,26 @@ mod tests {
         let tags = |v: Option<&str>| {
             let mut t = vec![
                 Tag::identifier("main-org"),
-                Tag::parse(&["name", "main-org"]).unwrap(),
-                Tag::parse(&["url", "https://main-org.example"]).unwrap(),
-                Tag::parse(&["relay", "wss://nos.lol"]).unwrap(),
+                Tag::parse(<[&str]>::to_vec(&["name", "main-org"])).unwrap(),
+                Tag::parse(<[&str]>::to_vec(&["url", "https://main-org.example"])).unwrap(),
+                Tag::parse(<[&str]>::to_vec(&["relay", "wss://nos.lol"])).unwrap(),
             ];
             if let Some(v) = v {
-                t.push(Tag::parse(&["v", v]).unwrap());
+                t.push(Tag::parse(<[&str]>::to_vec(&["v", v])).unwrap());
             }
             t
         };
         for v in [None, Some("2")] {
-            let ev = EventBuilder::new(Kind::Custom(REGISTRATION_KIND), "{}", tags(v))
-                .to_event(&keys)
+            let ev = EventBuilder::new(Kind::Custom(REGISTRATION_KIND), "{}").tags(tags(v))
+                .sign_with_keys(&keys)
                 .unwrap();
             assert!(
                 parse_registration(&ev).is_err(),
                 "version {v:?} should be rejected"
             );
         }
-        let ok = EventBuilder::new(Kind::Custom(REGISTRATION_KIND), "{}", tags(Some("1")))
-            .to_event(&keys)
+        let ok = EventBuilder::new(Kind::Custom(REGISTRATION_KIND), "{}").tags(tags(Some("1")))
+            .sign_with_keys(&keys)
             .unwrap();
         assert!(parse_registration(&ok).is_ok());
     }
@@ -594,19 +591,15 @@ mod tests {
     #[test]
     fn registration_rejects_duplicate_identity_tags() {
         let keys = Keys::generate();
-        let ev = EventBuilder::new(
-            Kind::Custom(REGISTRATION_KIND),
-            "{}",
-            vec![
+        let ev = EventBuilder::new(Kind::Custom(REGISTRATION_KIND), "{}").tags(vec![
                 Tag::identifier("main-org"),
                 Tag::identifier("other-org"),
-                Tag::parse(&["name", "main-org"]).unwrap(),
-                Tag::parse(&["url", "https://main-org.example"]).unwrap(),
-                Tag::parse(&["relay", "wss://nos.lol"]).unwrap(),
-                Tag::parse(&["v", "1"]).unwrap(),
-            ],
-        )
-        .to_event(&keys)
+                Tag::parse(<[&str]>::to_vec(&["name", "main-org"])).unwrap(),
+                Tag::parse(<[&str]>::to_vec(&["url", "https://main-org.example"])).unwrap(),
+                Tag::parse(<[&str]>::to_vec(&["relay", "wss://nos.lol"])).unwrap(),
+                Tag::parse(<[&str]>::to_vec(&["v", "1"])).unwrap(),
+            ])
+        .sign_with_keys(&keys)
         .unwrap();
         assert!(parse_registration(&ev).is_err());
     }

@@ -18,13 +18,9 @@ pub const MAX_NIP98_HEADER_BYTES: usize = 8 * 1024;
 
 /// `Nostr <base64 event>` proving the caller holds `keys`, for one URL and method.
 pub fn nip98_header(keys: &Keys, url: &str, method: &str) -> Result<String, String> {
-    let tag = |parts: &[&str]| Tag::parse(parts).map_err(|e| format!("could not build tag: {e}"));
-    let event = EventBuilder::new(
-        Kind::from(NIP98_KIND as u16),
-        "",
-        vec![tag(&["u", url])?, tag(&["method", method])?],
-    )
-    .to_event(keys)
+    let tag = |parts: &[&str]| Tag::parse(parts.iter().copied()).map_err(|e| format!("could not build tag: {e}"));
+    let event = EventBuilder::new(Kind::from(NIP98_KIND as u16), "").tags(vec![tag(&["u", url])?, tag(&["method", method])?])
+    .sign_with_keys(keys)
     .map_err(|e| format!("could not sign the request: {e}"))?;
     Ok(format!("Nostr {}", B64.encode(event.as_json())))
 }
@@ -32,7 +28,7 @@ pub fn nip98_header(keys: &Keys, url: &str, method: &str) -> Result<String, Stri
 /// The signer's key, only if the header is a fresh, valid NIP-98 event for exactly this URL and
 /// method. `expected_url` comes from this instance's configuration, never from request headers.
 pub fn verify_nip98(header: &str, expected_url: &str, method: &str) -> Result<PublicKey, String> {
-    verify_nip98_at(header, expected_url, method, Timestamp::now().as_u64())
+    verify_nip98_at(header, expected_url, method, Timestamp::now().as_secs())
 }
 
 /// Same as `verify_nip98` with an explicit time, for a caller with its own clock.
@@ -57,12 +53,12 @@ pub fn verify_nip98_at(
     event
         .verify()
         .map_err(|_| "the Authorization signature does not verify")?;
-    if event.kind.as_u64() != NIP98_KIND {
+    if event.kind.as_u16() as u64 != NIP98_KIND {
         return Err("the Authorization event has the wrong kind".to_string());
     }
     let first = |key: &str| {
-        event.tags().iter().find_map(|t| {
-            let v = t.as_vec();
+        event.tags.iter().find_map(|t| {
+            let v = t.as_slice();
             (v.first().map(String::as_str) == Some(key))
                 .then(|| v.get(1).cloned())
                 .flatten()
@@ -74,7 +70,7 @@ pub fn verify_nip98_at(
     if !first("method").is_some_and(|m| m.eq_ignore_ascii_case(method)) {
         return Err("the Authorization event is for a different method".to_string());
     }
-    if event.created_at.as_u64().abs_diff(now) > NIP98_WINDOW_SECS {
+    if event.created_at.as_secs().abs_diff(now) > NIP98_WINDOW_SECS {
         return Err("the Authorization event is too old or too far ahead".to_string());
     }
     Ok(event.pubkey)
@@ -87,14 +83,10 @@ mod tests {
     const URL: &str = "https://api.firm.example/api/federation/verifications";
 
     fn header_at(keys: &Keys, url: &str, method: &str, created_at: u64, kind: u64) -> String {
-        let tag = |p: &[&str]| Tag::parse(p).unwrap();
-        let ev = EventBuilder::new(
-            Kind::from(kind as u16),
-            "",
-            vec![tag(&["u", url]), tag(&["method", method])],
-        )
+        let tag = |p: &[&str]| Tag::parse(p.iter().copied()).unwrap();
+        let ev = EventBuilder::new(Kind::from(kind as u16), "").tags(vec![tag(&["u", url]), tag(&["method", method])])
         .custom_created_at(Timestamp::from(created_at))
-        .to_event(keys)
+        .sign_with_keys(keys)
         .unwrap();
         format!("Nostr {}", B64.encode(ev.as_json()))
     }

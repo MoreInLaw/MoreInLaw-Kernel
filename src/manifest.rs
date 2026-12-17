@@ -130,17 +130,17 @@ pub fn verify_manifest(
     if wrapped_file_key.len() > MAX_WRAPPED_KEY_LEN {
         return Err(bad("too_large"));
     }
-    let event = Event::from_value(event_json.clone()).map_err(|_| bad("bad_event"))?;
+    let event = serde_json::from_value::<Event>(event_json.clone()).map_err(|_| bad("bad_event"))?;
     if event.verify().is_err() {
         return Err(bad("bad_signature"));
     }
-    if event.kind.as_u64() != MANIFEST_KIND {
+    if event.kind.as_u16() as u64 != MANIFEST_KIND {
         return Err(bad("wrong_kind"));
     }
     if &event.pubkey != caller_pubkey {
         return Err(bad("wrong_signer"));
     }
-    let created = event.created_at.as_u64() as i64;
+    let created = event.created_at.as_secs() as i64;
     if created < now_unix - max_age_secs || created > now_unix + FUTURE_SKEW_SECS {
         return Err(bad("stale"));
     }
@@ -276,9 +276,9 @@ mod tests {
     }
 
     fn sign_str(keys: &Keys, kind: u16, at: i64, content: &str) -> Value {
-        let ev = EventBuilder::new(Kind::Custom(kind), content, [])
+        let ev = EventBuilder::new(Kind::Custom(kind), content).tags([])
             .custom_created_at(Timestamp::from(at as u64))
-            .to_event(keys)
+            .sign_with_keys(keys)
             .unwrap();
         serde_json::to_value(&ev).unwrap()
     }

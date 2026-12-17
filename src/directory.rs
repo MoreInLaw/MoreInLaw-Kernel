@@ -59,7 +59,7 @@ pub fn build_directory_event_at(
 ) -> Result<Event, String> {
     let operator = PublicKey::from_bech32(org.operator_npub)
         .map_err(|e| format!("operator key of {} is not a valid npub: {e}", org.slug))?;
-    let tag = |parts: &[&str]| Tag::parse(parts).map_err(|e| format!("could not build tag: {e}"));
+    let tag = |parts: &[&str]| Tag::parse(parts.iter().copied()).map_err(|e| format!("could not build tag: {e}"));
 
     let mut tags = vec![
         Tag::identifier(org.slug),
@@ -78,9 +78,10 @@ pub fn build_directory_event_at(
 
     // Older phone builds read name and url from the content.
     let content = serde_json::json!({ "name": org.name, "url": org.portal_url }).to_string();
-    EventBuilder::new(Kind::Custom(ORG_DIRECTORY_KIND), content, tags)
+    EventBuilder::new(Kind::Custom(ORG_DIRECTORY_KIND), content).tags(tags)
+        .allow_self_tagging()
         .custom_created_at(created_at)
-        .to_event(maintainer)
+        .sign_with_keys(maintainer)
         .map_err(|e| format!("could not sign the directory entry: {e}"))
 }
 
@@ -95,14 +96,11 @@ fn build_removal_event_at(
         maintainer.public_key().to_hex()
     );
     let tags =
-        vec![Tag::parse(&["a", &coordinate]).map_err(|e| format!("could not build tag: {e}"))?];
-    EventBuilder::new(
-        Kind::EventDeletion,
-        "organization is no longer listed",
-        tags,
-    )
+        vec![Tag::parse(["a", coordinate.as_str()]).map_err(|e| format!("could not build tag: {e}"))?];
+    EventBuilder::new(Kind::EventDeletion, "organization is no longer listed").tags(tags)
+    .allow_self_tagging()
     .custom_created_at(created_at)
-    .to_event(maintainer)
+    .sign_with_keys(maintainer)
     .map_err(|e| format!("could not sign the removal: {e}"))
 }
 
@@ -129,10 +127,10 @@ mod tests {
 
     fn tag_values(event: &Event, key: &str) -> Vec<String> {
         event
-            .tags()
+            .tags
             .iter()
             .filter_map(|t| {
-                let parts = t.as_vec();
+                let parts = t.as_slice();
                 (parts.first().map(String::as_str) == Some(key))
                     .then(|| parts.get(1).cloned())
                     .flatten()

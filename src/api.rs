@@ -838,18 +838,18 @@ mod tests {
     fn signed(keys: &Keys, content: &str, tags: &[&[&str]]) -> VerifyLoginRequest {
         let tags = tags
             .iter()
-            .map(|t| Tag::parse(t).unwrap())
+            .map(|t| Tag::parse(t.iter().copied()).unwrap())
             .collect::<Vec<_>>();
-        let ev = EventBuilder::new(Kind::Custom(22242), content, tags)
-            .to_event(keys)
+        let ev = EventBuilder::new(Kind::Custom(22242), content).tags(tags)
+            .sign_with_keys(keys)
             .unwrap();
         VerifyLoginRequest {
             npub: keys.public_key().to_bech32().unwrap(),
             signature: ev.sig.to_string(),
             event: NostrEventPayload {
-                kind: ev.kind.as_u64() as u32,
-                created_at: ev.created_at.as_u64(),
-                tags: ev.tags().iter().map(|t| t.as_vec().to_vec()).collect(),
+                kind: ev.kind.as_u16() as u64 as u32,
+                created_at: ev.created_at.as_secs(),
+                tags: ev.tags.iter().map(|t| t.as_slice().to_vec()).collect(),
                 content: ev.content.clone(),
                 pubkey: ev.pubkey.to_hex(),
             },

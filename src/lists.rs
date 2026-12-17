@@ -35,7 +35,7 @@ fn build_list(
     coords: &[String],
     created_at: Timestamp,
 ) -> Result<Event, String> {
-    let tag = |parts: &[&str]| Tag::parse(parts).map_err(|e| format!("could not build tag: {e}"));
+    let tag = |parts: &[&str]| Tag::parse(parts.iter().copied()).map_err(|e| format!("could not build tag: {e}"));
     let sorted: BTreeSet<&String> = coords
         .iter()
         .filter(|c| parse_coord(c).is_some())
@@ -46,9 +46,10 @@ fn build_list(
         tags.push(tag(&["a", c])?);
     }
     tags.push(tag(&["t", DISCOVERY_TAG])?);
-    EventBuilder::new(Kind::from(LIST_KIND as u16), "", tags)
+    EventBuilder::new(Kind::from(LIST_KIND as u16), "").tags(tags)
+        .allow_self_tagging()
         .custom_created_at(created_at)
-        .to_event(keys)
+        .sign_with_keys(keys)
         .map_err(|e| format!("could not sign the list: {e}"))
 }
 
@@ -94,7 +95,7 @@ pub fn parse_list(
     expected_d: &str,
     expected_pubkey: &PublicKey,
 ) -> Result<Vec<String>, String> {
-    if event.kind.as_u64() != LIST_KIND {
+    if event.kind.as_u16() as u64 != LIST_KIND {
         return Err("not a list event".to_string());
     }
     event
@@ -105,8 +106,8 @@ pub fn parse_list(
     }
     let mut d = None;
     let mut coords = BTreeSet::new();
-    for tag in event.tags() {
-        let parts = tag.as_vec();
+    for tag in event.tags.iter() {
+        let parts = tag.as_slice();
         match (
             parts.first().map(String::as_str),
             parts.get(1).map(String::as_str),
@@ -143,8 +144,8 @@ mod tests {
     }
 
     fn d_of(ev: &Event) -> Option<String> {
-        ev.tags().iter().find_map(|t| {
-            let v = t.as_vec();
+        ev.tags.iter().find_map(|t| {
+            let v = t.as_slice();
             (v[0] == "d").then(|| v[1].clone())
         })
     }
@@ -153,24 +154,24 @@ mod tests {
     fn org_set_is_sorted_deduped_tagged_and_roundtrips() {
         let keys = Keys::generate();
         let ev = build_org_set(&keys, &coords()).unwrap();
-        assert_eq!(ev.kind.as_u64(), 30003);
+        assert_eq!(ev.kind.as_u16() as u64, 30003);
         assert_eq!(d_of(&ev).as_deref(), Some(ORGS_SET_D));
         let a_tags: Vec<String> = ev
-            .tags()
+            .tags
             .iter()
-            .filter(|t| t.as_vec()[0] == "a")
-            .map(|t| t.as_vec()[1].clone())
+            .filter(|t| t.as_slice()[0] == "a")
+            .map(|t| t.as_slice()[1].clone())
             .collect();
         assert_eq!(
             a_tags,
             vec![coord(&hex('a'), "alpha-law"), coord(&hex('b'), "beta-law")]
         );
         assert!(ev
-            .tags()
+            .tags
             .iter()
-            .any(|t| t.as_vec() == vec!["t".to_string(), "moreinlaw".to_string()]));
-        assert!(ev.tags().iter().any(
-            |t| t.as_vec() == vec!["title".to_string(), "MoreInLaw organizations".to_string()]
+            .any(|t| t.as_slice() == vec!["t".to_string(), "moreinlaw".to_string()]));
+        assert!(ev.tags.iter().any(
+            |t| t.as_slice() == vec!["title".to_string(), "MoreInLaw organizations".to_string()]
         ));
         assert_eq!(
             parse_list(&ev, ORGS_SET_D, &keys.public_key()).unwrap(),
@@ -183,7 +184,7 @@ mod tests {
         let keys = Keys::generate();
         let ev = build_verified_list(&keys, &coords(), "main-dev Law").unwrap();
         assert_eq!(d_of(&ev).as_deref(), Some(VERIFIED_SET_D));
-        assert!(ev.tags().iter().any(|t| t.as_vec()
+        assert!(ev.tags.iter().any(|t| t.as_slice()
             == vec![
                 "title".to_string(),
                 "Organizations verified by main-dev Law".to_string()
@@ -198,8 +199,8 @@ mod tests {
         assert!(parse_list(&ev, ORGS_SET_D, &Keys::generate().public_key()).is_err());
 
         let other_kind =
-            EventBuilder::new(Kind::Custom(30004), "", vec![Tag::identifier(ORGS_SET_D)])
-                .to_event(&keys)
+            EventBuilder::new(Kind::Custom(30004), "").tags(vec![Tag::identifier(ORGS_SET_D)])
+                .sign_with_keys(&keys)
                 .unwrap();
         assert!(parse_list(&other_kind, ORGS_SET_D, &keys.public_key()).is_err());
 
@@ -214,11 +215,11 @@ mod tests {
         let keys = Keys::generate();
         let tags: Vec<Tag> = std::iter::once(Tag::identifier(ORGS_SET_D))
             .chain((0..2100).map(|n| {
-                Tag::parse(&["a".to_string(), coord(&hex('a'), &format!("org-{n:04}"))]).unwrap()
+                Tag::parse(["a".to_string(), coord(&hex('a'), &format!("org-{n:04}"))]).unwrap()
             }))
             .collect();
-        let ev = EventBuilder::new(Kind::from(LIST_KIND as u16), "", tags)
-            .to_event(&keys)
+        let ev = EventBuilder::new(Kind::from(LIST_KIND as u16), "").tags(tags)
+            .sign_with_keys(&keys)
             .unwrap();
         assert_eq!(
             parse_list(&ev, ORGS_SET_D, &keys.public_key())

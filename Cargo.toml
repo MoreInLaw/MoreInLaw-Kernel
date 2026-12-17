@@ -17,7 +17,7 @@ exclude = ["/.remember", "/tests", "/examples", "/visualizer"]
 
 [dependencies]
 # Same version as the backend, so an `Event` crosses the boundary without conversion.
-nostr = { version = "0.33.0", default-features = false, features = ["std"] }
+nostr = { version = "0.44.7", default-features = false, features = ["std"] }
 url = "2.5.9"
 base64 = "0.21"
 serde = { version = "1", features = ["derive"] }

@@ -51,7 +51,7 @@ pub fn build_badge_at(
             "badge status must be active or revoked, not {status:?}"
         ));
     }
-    let tag = |parts: &[&str]| Tag::parse(parts).map_err(|e| format!("could not build tag: {e}"));
+    let tag = |parts: &[&str]| Tag::parse(parts.iter().copied()).map_err(|e| format!("could not build tag: {e}"));
     // `d` is the lawyer's hex key: one slot per (Host, lawyer), so a revocation replaces the
     // active badge on every relay.
     let mut tags = vec![
@@ -66,9 +66,10 @@ pub fn build_badge_at(
     if let Some(at) = expires_at {
         tags.push(tag(&["expiration", &at.to_string()])?);
     }
-    EventBuilder::new(Kind::Custom(BADGE_KIND), "", tags)
+    EventBuilder::new(Kind::Custom(BADGE_KIND), "").tags(tags)
+        .allow_self_tagging()
         .custom_created_at(created_at)
-        .to_event(host)
+        .sign_with_keys(host)
         .map_err(|e| format!("could not sign the badge: {e}"))
 }
 
@@ -86,8 +87,8 @@ pub fn parse_badge(event: &Event, host: &PublicKey, now: u64) -> Result<Badge, S
     }
     let (mut d, mut p, mut role, mut status, mut reviewed, mut expires_at) =
         (None, None, false, None, None, None);
-    for t in event.tags() {
-        let parts = t.as_vec();
+    for t in event.tags.iter() {
+        let parts = t.as_slice();
         let get = |i: usize| parts.get(i).map(String::as_str);
         // The first of each tag wins, so a second copy cannot change what the badge says.
         match (get(0), get(1)) {
@@ -125,7 +126,7 @@ pub fn parse_badge(event: &Event, host: &PublicKey, now: u64) -> Result<Badge, S
         status,
         reviewed,
         expires_at,
-        created_at: event.created_at.as_u64(),
+        created_at: event.created_at.as_secs(),
     })
 }
 
@@ -140,13 +141,13 @@ mod tests {
     }
 
     fn values(ev: &Event) -> Vec<Vec<String>> {
-        ev.tags().iter().map(|t| t.as_vec().to_vec()).collect()
+        ev.tags.iter().map(|t| t.as_slice().to_vec()).collect()
     }
 
     fn signed(host: &Keys, kind: u16, tags: Vec<Vec<String>>) -> Event {
         let tags: Vec<Tag> = tags.into_iter().map(|t| Tag::parse(&t).unwrap()).collect();
-        EventBuilder::new(Kind::Custom(kind), "", tags)
-            .to_event(host)
+        EventBuilder::new(Kind::Custom(kind), "").tags(tags)
+            .sign_with_keys(host)
             .unwrap()
     }
 
