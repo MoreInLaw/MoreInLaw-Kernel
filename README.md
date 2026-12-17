@@ -52,7 +52,7 @@ trust each other. Anything one instance could change without another noticing st
 also re-exports the kind it handles from `params`, and the crate root re-exports `nostr`.
 
 ```toml
-moreinlaw-kernel = "0.8"
+moreinlaw-kernel = "0.9"
 ```
 
 ## Tests
